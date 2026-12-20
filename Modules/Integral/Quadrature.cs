@@ -39,7 +39,7 @@ internal sealed class Quadrature
     }
 
     // Складываем с компенсацией потерянных при округлении младших разрядов.
-    private struct Sum
+    internal struct Sum
     {
         private double total, correction;
         public readonly double Value => total + correction;
@@ -52,7 +52,7 @@ internal sealed class Quadrature
     }
 
     private static double Simpson(double length, double y0, double ym, double y1) =>
-        length / 6 * (y0 + 4 * ym + y1);
+        length * y0 / 6 + length * ym * (2.0 / 3) + length * y1 / 6;
 
     private (double Value, double Error) Estimate(int intervals, bool nonuniform)
     {
@@ -89,8 +89,17 @@ internal sealed class Quadrature
             double roundoff = 2e-15 * (Math.Abs(left) + Math.Abs(right));
             double low = Math.Min(fm, Math.Min(Math.Min(fl, fr), Math.Min(f1, f2)));
             double high = Math.Max(fm, Math.Max(Math.Max(fl, fr), Math.Max(f1, f2)));
-            if (depth >= 48 || l == m || m == r ||
-                (Math.Abs(delta) <= target + roundoff && !function.MayMissPeak(l, r, low, high, tolerance)))
+            if (depth >= 48 || l == m || m == r)
+            {
+                // Сетка больше не уточняется. Совпадение пяти отсчётов
+                // здесь не исключает пик уже машинного шага.
+                if (function.MayMissPeak(l, r, low, high, tolerance))
+                    throw new ArithmeticException("Сетка слишком грубая для оценки узкого пика. Уточните границы.");
+                sum.Add(fine + delta);
+                error += Math.Abs(delta) + roundoff + (high - low) * Math.Abs(r - l);
+                return;
+            }
+            if (Math.Abs(delta) <= target + roundoff && !function.MayMissPeak(l, r, low, high, tolerance))
             {
                 sum.Add(fine + delta);
                 error += Math.Abs(delta) + roundoff;
@@ -101,26 +110,36 @@ internal sealed class Quadrature
         }
     }
 
-    private double Apply(Method method, int n)
+    private double Apply(Method method, int n, bool scaled = false)
     {
         double h = (b - a) / n;
         if (h == 0 || a + h == a || b - h == b)
             throw new ArithmeticException("Шаг сетки слишком мал для этих границ.");
         var sum = new Sum();
+        // Сначала суммируем без шага, чтобы мелкие слагаемые не исчезли.
+        // При переполнении повторяем с предварительным умножением на h.
+        double scale = scaled ? h : 1;
         bool midpoint = method == Method.Midpoint;
-        if (method == Method.Left) sum.Add(Sample(a));
-        if (method == Method.Right) sum.Add(Sample(b));
-        if (method == Method.Trapezoid) sum.Add((Sample(a) + Sample(b)) / 2);
-        if (method == Method.Simpson) sum.Add(Sample(a) + Sample(b));
+        if (method == Method.Left) sum.Add(scale * Sample(a));
+        if (method == Method.Right) sum.Add(scale * Sample(b));
+        if (method is Method.Trapezoid or Method.Simpson)
+        {
+            double divisor = method == Method.Trapezoid ? 2 : 3;
+            sum.Add(scale * Sample(a) / divisor);
+            sum.Add(scale * Sample(b) / divisor);
+        }
         for (int i = midpoint ? 0 : 1; i < n; i++)
         {
             if ((i & 255) == 0) token.ThrowIfCancellationRequested();
             double x = a + (b - a) * ((midpoint ? i + 0.5 : i) / n);
-            double y = Sample(x);
-            if (method == Method.Simpson) y *= i % 2 == 0 ? 2 : 4;
+            double y = scale * Sample(x);
+            if (method == Method.Simpson) y *= i % 2 == 0 ? 2.0 / 3 : 4.0 / 3;
             sum.Add(y);
         }
-        double value = h * sum.Value / (method == Method.Simpson ? 3 : 1);
+        if (!scaled && !double.IsFinite(sum.Value) && Math.Abs(h) < 1)
+            return Apply(method, n, true);
+        double value = scaled ? sum.Value : sum.Value * h;
+        if (value == 0 && sum.Value != 0) throw new ArithmeticException("Результат слишком мал для вывода.");
         if (!double.IsFinite(value)) throw new ArithmeticException("Результат слишком велик.");
         return value;
     }
@@ -129,7 +148,10 @@ internal sealed class Quadrature
     {
         if (digits == null)
         {
-            string fixedValue = Apply(method, count).ToString("F15", Integration.Culture).TrimEnd('0').TrimEnd(',');
+            double value = Apply(method, count);
+            string fixedValue = Math.Abs(value) < 0.01
+                ? value.ToString("G15", Integration.Culture)
+                : value.ToString("F15", Integration.Culture).TrimEnd('0').TrimEnd(',');
             return new Result(method, fixedValue == "-0" ? "0" : fixedValue, count, "");
         }
 

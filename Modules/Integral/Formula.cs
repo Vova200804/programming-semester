@@ -32,6 +32,12 @@ internal sealed partial record Formula
     {
         if (op == "x") return x;
         if (op == "number") return value;
+        if (op is "+" or "-" && (left!.op is "+" or "-" || right!.op is "+" or "-"))
+        {
+            double sum = 0, correction = 0;
+            AddTerms(x, 1, ref sum, ref correction);
+            return sum + correction;
+        }
         double a = left!.At(x);
         if (!double.IsFinite(a)) return double.NaN;
         switch (op)
@@ -60,6 +66,22 @@ internal sealed partial record Formula
             "^" => Math.Pow(a, b),
             _ => throw new InvalidOperationException()
         };
+    }
+
+    // Учитываем потерянные младшие разряды и внутри суммы в формуле.
+    // Например, (sin(x) + 1e20) - 1e20 иначе превращается в ноль.
+    private void AddTerms(double x, int sign, ref double sum, ref double correction)
+    {
+        if (op is "+" or "-")
+        {
+            left!.AddTerms(x, sign, ref sum, ref correction);
+            right!.AddTerms(x, op == "+" ? sign : -sign, ref sum, ref correction);
+            return;
+        }
+        double term = sign * At(x);
+        double next = sum + term;
+        correction += Math.Abs(sum) >= Math.Abs(term) ? (sum - next) + term : (term - next) + sum;
+        sum = next;
     }
 
     // Грамматика: сумма → произведение → унарный знак → степень → атом.

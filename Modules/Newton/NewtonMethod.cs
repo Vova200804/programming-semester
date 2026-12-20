@@ -19,6 +19,7 @@ internal sealed class NewtonMethod(Formula formula)
 
     public Result Calculate(double a, double b, double accuracy, Mode mode, CancellationToken token = default)
     {
+        if (!Enum.IsDefined(mode)) throw new ArgumentException("Выберите режим поиска.");
         if (!double.IsFinite(a) || !double.IsFinite(b) || a >= b)
             throw new ArgumentException("Нужны конечные границы a < b.");
         double span = b - a;
@@ -97,8 +98,8 @@ internal sealed class NewtonMethod(Formula formula)
                 }
             }
 
-            ConsiderEndpoint(graph[0], graph[1], 1);
-            ConsiderEndpoint(graph[^1], graph[^2], -1);
+            ConsiderEndpoint(samples[0], samples[1], 1);
+            ConsiderEndpoint(samples[^1], samples[^2], -1);
             // Не подменяем неудачу поиска внутреннего минимума худшим значением на границе.
             if (best != null && (!boundary || !samples.Any(s => Better(s.F.value))))
                 return new Result(graph, best, mode, accuracy, boundary);
@@ -123,11 +124,32 @@ internal sealed class NewtonMethod(Formula formula)
     private List<Sample> WithTurningPoints(Sample[] graph, CancellationToken token)
     {
         var samples = new List<Sample>(graph.Length) { graph[0] };
+        // У вертикальной касательной f′ на конце не определена. Ищем внутреннюю
+        // точку с противоположным наклоном, чтобы не потерять ближайший экстремум.
+        void CheckEdge(Sample edge, Sample neighbor)
+        {
+            double x = neighbor.X;
+            for (int i = 0; i < 60; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                double m = edge.X + (x - edge.X) / 2;
+                if (m == x || m == edge.X) break;
+                var p = new Sample(m, formula.evaluate(m));
+                if (Opposite(p.F.first, neighbor.F.first))
+                {
+                    samples.Add(p);
+                    break;
+                }
+                x = m;
+            }
+        }
         for (int i = 1; i < graph.Length; i++)
         {
             var lo = graph[i - 1];
             var hi = graph[i];
-            if (Opposite(lo.F.second, hi.F.second) && !Opposite(lo.F.first, hi.F.first))
+            if (!double.IsFinite(lo.F.first)) CheckEdge(lo, hi);
+            else if (!double.IsFinite(hi.F.first)) CheckEdge(hi, lo);
+            else if (Opposite(lo.F.second, hi.F.second) && !Opposite(lo.F.first, hi.F.first))
             {
                 for (int k = 0; k < 60; k++)
                 {

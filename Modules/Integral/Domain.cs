@@ -31,7 +31,26 @@ internal sealed partial record Formula
         var bound = Bounds(new Span(Math.Min(l, r), Math.Max(l, r)));
         if (!bound.Valid) return true;
         double extra = Math.Max(bound.Max - high, low - bound.Min);
-        return extra > 2 * (high - low) && extra * Math.Abs(r - l) > Math.Max(tolerance / 50, 1e-12);
+        if (extra * Math.Abs(r - l) <= tolerance / 50) return false;
+        if (extra > 2 * (high - low)) return true;
+
+        // Крутой линейный фон может скрыть пик в суммарном диапазоне.
+        // В этом случае отдельно проверяем переменные слагаемые.
+        if (op is not ("+" or "-")) return false;
+        return Missed(left!) || Missed(right!);
+
+        bool Missed(Formula term)
+        {
+            if (term.constant) return false;
+            double min = double.PositiveInfinity, max = double.NegativeInfinity;
+            for (int i = 0; i <= 4; i++)
+            {
+                double y = term.At(i == 4 ? r : l + (r - l) * (i / 4.0));
+                min = Math.Min(min, y);
+                max = Math.Max(max, y);
+            }
+            return term.MayMissPeak(l, r, min, max, tolerance);
+        }
     }
 
     private readonly record struct Span(double Min, double Max)
@@ -69,9 +88,10 @@ internal sealed partial record Formula
         {
             double p = sine ? Math.Sin(Min) : Math.Cos(Min);
             double q = sine ? Math.Sin(Max) : Math.Cos(Max);
+            bool hasZero = Includes(sine ? 0 : Math.PI / 2, Math.PI);
             double peak = sine ? Math.PI / 2 : 0;
-            return new(Includes(peak - Math.PI, Math.Tau) ? -1 : Math.Min(p, q),
-                Includes(peak, Math.Tau) ? 1 : Math.Max(p, q));
+            return new(Includes(peak - Math.PI, Math.Tau) ? -1 : Math.Min(Math.Min(p, q), hasZero ? 0 : 1),
+                Includes(peak, Math.Tau) ? 1 : Math.Max(Math.Max(p, q), hasZero ? 0 : -1));
         }
     }
 
@@ -79,6 +99,14 @@ internal sealed partial record Formula
     {
         if (op == "x") return x;
         if (op == "number") return new(value, value);
+        if (op == "-" && left == right) return left!.Bounds(x).Valid ? new(0, 0) : Span.Unknown;
+        if (op is "+" or "-" && (left!.op is "+" or "-" || right!.op is "+" or "-"))
+        {
+            var min = new Quadrature.Sum();
+            var max = new Quadrature.Sum();
+            AddBounds(x, 1, ref min, ref max);
+            return new(min.Value, max.Value);
+        }
         var a = left!.Bounds(x);
         if (!a.Valid) return Span.Unknown;
         double l = a.Min, h = a.Max;
@@ -99,7 +127,6 @@ internal sealed partial record Formula
             case "sign": return new(Math.Sign(l), Math.Sign(h));
         }
         if (op == "*" && left == right) return a.Power(new Span(2, 2));
-        if (op == "-" && left == right) return new Span(0, 0);
         var b = right!.Bounds(x);
         if (!b.Valid) return Span.Unknown;
         return op switch
@@ -111,5 +138,19 @@ internal sealed partial record Formula
             "^" => a.Power(b),
             _ => Span.Unknown
         };
+    }
+
+    // Учитываем компенсацию в цепочке сумм точно так же, как при вычислении At.
+    private void AddBounds(Span x, int sign, ref Quadrature.Sum min, ref Quadrature.Sum max)
+    {
+        if (op is "+" or "-" && !(op == "-" && left == right))
+        {
+            left!.AddBounds(x, sign, ref min, ref max);
+            right!.AddBounds(x, op == "+" ? sign : -sign, ref min, ref max);
+            return;
+        }
+        var term = Bounds(x);
+        min.Add(sign > 0 ? term.Min : -term.Max);
+        max.Add(sign > 0 ? term.Max : -term.Min);
     }
 }

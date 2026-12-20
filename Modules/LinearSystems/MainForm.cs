@@ -94,7 +94,11 @@ public class MainForm : Form
         solvedInput=null;
         EnableExport(false);
         result=null;
-        foreach(DataGridViewRow row in grid.Rows) row.Cells["X"].Value=null;
+        foreach(DataGridViewRow row in grid.Rows)
+        {
+            row.Cells["X"].Value=null;
+            row.Cells["X"].ToolTipText="";
+        }
         status.Text="Данные изменились. Выполните расчёт ещё раз.";
     }
 
@@ -200,9 +204,14 @@ public class MainForm : Form
         }
         solvedInput=a;
         EnableExport(true);
-        for(int i=0;i<N;i++) grid[N+1,i].Value=values[i]==0?"0":values[i].ToString("G12");
+        for(int i=0;i<N;i++)
+        {
+            grid[N+1,i].Value=values[i]==0?"0":values[i].ToString("G12");
+            grid[N+1,i].ToolTipText=values[i].ToString("R");
+        }
         grid.FirstDisplayedScrollingColumnIndex=N+1;
-        status.Text=$"{timing}    •    Решение в столбце X";
+        status.Text=$"{timing}    •    Решение в столбце X" +
+            (result.Refined ? " (уточнено методом Барейса)" : "");
     }
 
     object[][]? Export()

@@ -85,7 +85,8 @@ public sealed class CurvePlot : FrameworkElement
         InvalidateVisual();
     }
 
-    private double Interpolate(double t) => (1 - t) * xmin + t * xmax;
+    private double Interpolate(double t) => double.IsFinite(xmax - xmin)
+        ? Math.FusedMultiplyAdd(t, xmax - xmin, xmin) : (1 - t) * xmin + t * xmax;
     private double MapX(double x) => panel.X + panel.Width * (0.5 + pan.X + zoom * horizontal.Project(x) / 2);
     private double MapY(double y) => panel.Y + panel.Height * (0.5 + pan.Y - zoom * vertical.Project(y) / 2);
     private Point Map(Sample p) => new(MapX(p.X), MapY(p.Y));

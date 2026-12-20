@@ -25,12 +25,12 @@ internal static class GoldenSection
         bool root = job.Goal==Goal.Root;
         int sign = Math.Sign(grid[0]);
         bool sameSign = root && sign!=0 && sign==Math.Sign(grid[^1]);
-        double At(double x)
+        (double Value, double Error) At(double x)
         {
-            double y=job.Value(x);
+            var (y,error)=job.Formula.WithRemainder(x);
             if (sameSign && y!=0 && Math.Sign(y)!=sign)
                 throw new Problem("Обнаружены две смены знака. Сузьте интервал.");
-            return Cost(y);
+            return (Cost(y),root ? 0 : Cost(error));
         }
 
         // Убывание после участка роста нарушает предположение об одной впадине.
@@ -55,14 +55,16 @@ internal static class GoldenSection
 
         double a=job.Start,b=job.End;
         double u=a+Cut*(b-a),v=b-Cut*(b-a);
-        double fu=At(u),fv=At(v);
+        var fu=At(u);
+        var fv=At(v);
         double best = job.PointAt(closest);
-        double bestCost = Cost(grid[closest]);
+        var bestCost = At(best);
         void Offer(double x)
         {
-            double score=At(x);
-            if (score<bestCost) { best=x; bestCost=score; }
+            var score=At(x);
+            if (score.CompareTo(bestCost)<0) { best=x; bestCost=score; }
         }
+        if (a<0 && b>0) Offer(0);
 
         // Для поиска нуля одной малой ширины мало. Продолжаем сжатие,
         // пока не увидим ноль или не достигнем предела представления чисел.
@@ -70,17 +72,19 @@ internal static class GoldenSection
         {
             token.ThrowIfCancellationRequested();
             bool within = b-a<=job.Tolerance;
-            if (within && (!root || bestCost==0)) break;
+            bool stable = Math.Round(a,job.Places,MidpointRounding.AwayFromZero)
+                       == Math.Round(b,job.Places,MidpointRounding.AwayFromZero);
+            if (within && (root ? bestCost.Value==0 : stable)) break;
             if (!(a<u && u<v && v<b)) break;
             if (!within) journal.Add(new Pass(k,a,b,u,v));
-            if (fu<fv)
+            if (fu.CompareTo(fv)<0)
             {
                 b=v;
                 v=u; fv=fu;
                 u=a+Cut*(b-a);
                 fu=At(u);
             }
-            else if (fu>fv)
+            else if (fu.CompareTo(fv)>0)
             {
                 a=u;
                 u=v; fu=fv;
@@ -89,25 +93,26 @@ internal static class GoldenSection
             }
             else
             {
-                double m=a+(b-a)*0.5, fm=At(m);
-                if (fm>fu) throw new Problem("Целевая функция не унимодальна. Сузьте интервал.");
-                if (fm==fu && !within && bestCost!=0)
-                    throw new Problem("Не хватает точности сравнения значений. Уменьшите число знаков.");
-                if (fm<bestCost) { best=m; bestCost=fm; }
+                double m=a+(b-a)*0.5;
+                var fm=At(m);
+                if (fm.CompareTo(fu)>0) throw new Problem("Целевая функция не унимодальна. Сузьте интервал.");
+                if (fm==fu && !within && !(root && bestCost.Value==0))
+                    throw new Problem("Значения неразличимы. Возможен участок постоянства или недостаток точности.");
+                if (fm.CompareTo(bestCost)<0) { best=m; bestCost=fm; }
                 a=u; b=v;
                 u=a+Cut*(b-a); v=b-Cut*(b-a);
                 fu=At(u); fv=At(v);
             }
-            if (fu<bestCost) {best=u; bestCost=fu;}
-            if (fv<bestCost) {best=v; bestCost=fv;}
+            if (fu.CompareTo(bestCost)<0) {best=u; bestCost=fu;}
+            if (fv.CompareTo(bestCost)<0) {best=v; bestCost=fv;}
         }
-        if (b-a>job.Tolerance && !(root && bestCost==0))
+        if (b-a>job.Tolerance && !(root && bestCost.Value==0))
             throw new Problem("Недостаточно точности для заданного числа знаков.");
 
         Offer(a); Offer(b); Offer(a+(b-a)/2);
         // Обязательно сравниваем с концами замкнутого отрезка.
         Offer(job.Start); Offer(job.End);
-        if (root && bestCost>0)
+        if (root && bestCost.Value>0)
         {
             double yl=job.Value(a),yr=job.Value(b);
             bool signChange = Math.Sign(yl)!=Math.Sign(yr);
@@ -118,7 +123,7 @@ internal static class GoldenSection
             double nearRight = Math.Min(job.End,best+64*unit);
             bool touching = nearLeft<best && best<nearRight
                 && job.Formula.CanContainZero(nearLeft,nearRight)
-                && bestCost < 0.1 * Math.Min(At(nearLeft),At(nearRight));
+                && bestCost.Value < 0.1 * Math.Min(At(nearLeft).Value,At(nearRight).Value);
             if (!(signChange || touching))
                 throw new Problem("Корень не найден. Минимальное значение |f(x)| больше нуля.");
         }

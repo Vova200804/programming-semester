@@ -9,7 +9,15 @@ public sealed class Expression
 {
     private readonly Node body;
     private Expression(Node body) => this.body = body;
-    public double At(double x) => body.Calc(x);
+    public double At(double x) => body.Calc(x, out _);
+
+    // Младшие разряды полезны для сравнения близких значений вблизи экстремума.
+    internal (double Value, double Error) WithRemainder(double x)
+    {
+        double value = body.Calc(x, out double error);
+        if (!double.IsFinite(value)) throw new Problem($"Проверьте область определения при x ≈ {x:G9}.");
+        return (value,error);
+    }
 
     public static Expression Read(string text)
     {
@@ -109,15 +117,29 @@ public sealed class Expression
 
     private sealed record Node(string Op, Node? A = null, Node? B = null, double Number = 0)
     {
-        public double Calc(double x)
+        public double Calc(double x, out double error)
         {
+            error = 0;
             if (Op == "x") return x;
             if (Op == "#") return Number;
-            double u = A!.Calc(x), v = B?.Calc(x) ?? 0;
+            double u = A!.Calc(x, out double du), dv = 0;
+            double v = B == null ? 0 : B.Calc(x, out dv);
             if (!double.IsFinite(u) || !double.IsFinite(v)) return double.NaN;
+            if (Op is "+" or "-")
+            {
+                // TwoSum сохраняет потерянные младшие разряды при вычитании
+                // близких величин и сложении чисел разных порядков.
+                if (Op == "-") { v = -v; dv = -dv; }
+                double sum = u+v;
+                double part = sum-u;
+                double low = ((u-(sum-part))+(v-part)) + (du+dv);
+                double rounded = sum+low;
+                error = (sum-rounded)+low;
+                return rounded;
+            }
             double result = Op switch
             {
-                "+" => u+v, "-" => u-v, "*" => u*v, "/" => u/v,
+                "*" => u*v, "/" => u/v,
                 "^" => u == 0 && v <= 0 ? double.NaN : Math.Pow(u,v),
                 "neg" => -u, "ln" => Math.Log(u), "log" => Math.Log10(u),
                 "sin" => Math.Sin(u), "cos" => Math.Cos(u),
@@ -129,6 +151,21 @@ public sealed class Expression
             // в ноль. Такой ноль нельзя принимать за решение уравнения.
             if (result==0 && (Op=="exp" || u!=0 && (Op is "/" or "^" || Op=="*" && v!=0)))
                 return double.NaN;
+            if (Op=="neg") error = -du;
+            if (Op=="sqrt" && result>0)
+                error = (Math.FusedMultiplyAdd(-result,result,u)+du)/(2*result);
+            if (Op is "ln" or "log" && u==1) return Op=="ln" ? du : du/Math.Log(10);
+            // Вычисляем разность с единицей без потери значащих цифр при малых x.
+            if (Op=="exp" && Math.Abs(u)<0.5)
+                error = 2*Math.Sinh(u/2)*Math.Exp(u/2) - (result-1);
+            if (Op=="cos" && Math.Abs(u)<0.5)
+                error = -2*Math.Pow(Math.Sin(u/2),2) - (result-1);
+            if (Op is "cos" or "sin" && Math.Abs(result)==1)
+            {
+                double phase = Math.Abs(u % Math.PI);
+                double other = Op=="cos" ? Math.Sin(u) : Math.Cos(u);
+                if (phase != (Op=="cos" ? 0 : Math.PI/2)) error = -result*other*other/2;
+            }
             return result;
         }
 

@@ -56,10 +56,10 @@ public sealed partial class MainForm
     foreach (DataRowView row in input.DefaultView)
     {
       string text = row["Value"].ToString()?.Trim() ?? "";
-      if (text.Length == 0)
+      if (text is "" or "." or ",")
         continue;
       if (!NumberReader.TryNumber(text, out double value))
-        throw new FormatException($"В строке {input.Rows.IndexOf(row.Row) + 1} указано некорректное число.");
+        throw new FormatException($"Проверьте число в строке {input.Rows.IndexOf(row.Row) + 1}. Возможна потеря точности или выход за диапазон.");
 
       values.Add(value);
     }
@@ -97,8 +97,8 @@ public sealed partial class MainForm
     {
       if (!IsDisposed && !Disposing)
       {
+        ResetResults();
         statusLabel.Text = "Выполнение остановлено.";
-        canvas.Clear();
       }
     }
     catch (Exception exception)
@@ -244,13 +244,14 @@ public sealed partial class MainForm
     });
   }
 
-  private void ApplyImport(List<double> values)
+  private void ApplyImport(ImportedValues values)
   {
     if (values.Count == 0)
       throw new InvalidDataException("В таблице не найдены числа.");
 
     SetInputValues(values);
-    statusLabel.Text = $"Загружено элементов: {values.Count}.";
+    statusLabel.Text = $"Загружено элементов: {values.Count}." +
+        (values.Skipped > 0 ? $" Пропущено непустых полей: {values.Skipped}. Проверьте числа и разделители." : "");
   }
 
   private void ClearAll()

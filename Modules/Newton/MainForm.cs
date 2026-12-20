@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Semester.Newton;
 
 public sealed class MainForm : Form
@@ -144,8 +142,7 @@ public sealed class MainForm : Form
 
     private static double Number(TextBox input, string name)
     {
-        if (double.TryParse(input.Text.Replace(',', '.').Replace('−', '-'), NumberStyles.Float,
-            CultureInfo.InvariantCulture, out double value) && double.IsFinite(value)) return value;
+        if (Formula.TryNumber(input.Text.Replace(',', '.').Replace('−', '-'), out double value)) return value;
         input.Focus();
         throw new ArgumentException($"Введите конечное число в поле «{name}».");
     }
@@ -250,7 +247,7 @@ public sealed class MainForm : Form
             else
             {
                 try { graph = new Formula(formulaBox.Text).SampleInterval(left, right, 500, default); }
-                catch (ArgumentException ex)
+                catch (Exception ex) when (ex is ArithmeticException or ArgumentException)
                 {
                     zoom.Checked = false;
                     stepLabel.Text += $"\nНе удалось приблизить шаг. {ex.Message}";

@@ -5,7 +5,7 @@ namespace CoordinateDescent.Numerics;
 public delegate double Function(double x, double y);
 
 /// <summary>Разбор выражения один раз перед расчётом. Никакой код из строки не запускается.</summary>
-public static class Formula
+public static partial class Formula
 {
     public static bool TryNumber(string text, out double value)
     {
@@ -31,8 +31,14 @@ public static class Formula
         var function = parser.Expression();
         if (parser.Current != '\0')
             throw parser.Error("Ожидался знак действия. Для умножения используйте *");
-        return function;
+        return function.Evaluate;
     }
+
+    // Удаляем постоянные слагаемые только при поиске. Например, в
+    // 1e20 + (x-2)^2 все значения на [-5,5] совпадают после округления.
+    // В журнал попадает значение полной исходной функции.
+    internal static Function ForSearch(Function original) =>
+        original.Target is Node tree ? tree.WithoutOffset().Evaluate : original;
 
     private sealed class Reader(string text)
     {
@@ -50,9 +56,9 @@ public static class Formula
 
         // Приоритеты: + и −, затем * и /, затем унарный знак и возведение в степень.
         // Для степени сохраняем правую ассоциативность: 2^3^2 = 2^(3^2).
-        public Function Expression(int minPriority = 1)
+        public Node Expression(int minPriority = 1)
         {
-            Function value = Operand();
+            Node value = Operand();
             while (true)
             {
                 char op = Current;
@@ -61,25 +67,18 @@ public static class Formula
                 index++;
                 var left = value;
                 var right = Expression(op == '^' ? priority : priority + 1);
-                value = op switch
-                {
-                    '+' => (x, y) => Check(left(x, y) + right(x, y)),
-                    '-' => (x, y) => Check(left(x, y) - right(x, y)),
-                    '*' => (x, y) => Check(left(x, y) * right(x, y)),
-                    '/' => (x, y) => Check(left(x, y) / right(x, y)),
-                    _ => (x, y) => Check(Math.Pow(left(x, y), right(x, y)))
-                };
+                value = new Node(op.ToString(), left, right);
             }
         }
 
-        private Function Operand()
+        private Node Operand()
         {
             char c = Current;
             if (c is '+' or '-')
             {
                 index++;
                 var arg = Expression(3);
-                return c == '+' ? arg : (x, y) => -arg(x, y);
+                return c == '+' ? arg : new Node("neg", arg);
             }
             if (c == '(') return InBrackets();
             if (char.IsAsciiDigit(c) || c == '.') return Number();
@@ -90,31 +89,16 @@ public static class Formula
             string name = text[begin..index];
             switch (name)
             {
-                case "x": return (x, _) => x;
-                case "y": return (_, y) => y;
-                case "pi": return (_, _) => Math.PI;
-                case "e": return (_, _) => Math.E;
+                case "x": case "y": return new Node(name);
+                case "pi": return new Node("number", Number: Math.PI);
+                case "e": return new Node("number", Number: Math.E);
             }
-            Func<double, double> apply = name switch
-            {
-                "sin" => Math.Sin, "cos" => Math.Cos, "tan" => Tan,
-                "exp" => Math.Exp, "abs" => Math.Abs, "sqrt" => Math.Sqrt,
-                "ln" => Math.Log, "log" => Math.Log10,
-                _ => throw Error($"Неизвестное имя «{name}»")
-            };
-            var argument = InBrackets();
-            return (x, y) => Check(apply(argument(x, y)));
+            if (name is not ("sin" or "cos" or "tan" or "exp" or "abs" or "sqrt" or "ln" or "log"))
+                throw Error($"Неизвестное имя «{name}»");
+            return new Node(name, InBrackets());
         }
 
-        private static double Tan(double angle)
-        {
-            // Math.Tan(Math.PI / 2) из-за округления возвращает большое конечное число.
-            if (Math.Abs(Math.IEEERemainder(angle, Math.PI)) == Math.PI / 2)
-                throw new ArithmeticException("Тангенс не определён в этой точке.");
-            return Math.Tan(angle);
-        }
-
-        private Function InBrackets()
+        private Node InBrackets()
         {
             if (Current != '(') throw Error("Нужна открывающая скобка");
             index++;
@@ -124,7 +108,7 @@ public static class Formula
             return result;
         }
 
-        private Function Number()
+        private Node Number()
         {
             int begin = index;
             ReadDigits();
@@ -142,7 +126,7 @@ public static class Formula
             if (!TryNumber(text[begin..index], out double value))
                 throw Error("Некорректное число");
 
-            return (_, _) => value;
+            return new Node("number", Number: value);
         }
 
         private void ReadDigits()
@@ -150,8 +134,39 @@ public static class Formula
             while (index < text.Length && char.IsAsciiDigit(text[index])) index++;
         }
 
-        private static double Check(double value) => double.IsFinite(value)
-            ? value
-            : throw new ArithmeticException("Значение не определено или возникло переполнение.");
+    }
+
+    private sealed partial record Node(string Op, Node? Left = null, Node? Right = null, double Number = 0)
+    {
+        private readonly bool constant = Op is not ("x" or "y") && Left?.constant != false && Right?.constant != false;
+
+        public Node WithoutOffset()
+        {
+            if (constant) return new Node("number");
+            if (Op is "+" or "-") return new Node(Op, Left!.WithoutOffset(), Right!.WithoutOffset());
+            return this;
+        }
+
+        public double Evaluate(double x, double y)
+        {
+            if (Op == "x") return x;
+            if (Op == "y") return y;
+            if (Op == "number") return Number;
+            double a = Left!.Evaluate(x, y), b = Right?.Evaluate(x, y) ?? 0;
+            double value = Op switch
+            {
+                "neg" => -a,
+                "+" => a + b, "-" => a - b, "*" => a * b, "/" => a / b, "^" => Math.Pow(a, b),
+                "sin" => Math.Sin(a), "cos" => Math.Cos(a),
+                "tan" => Math.Abs(Math.IEEERemainder(a, Math.PI)) == Math.PI / 2 ? double.NaN : Math.Tan(a),
+                "exp" => Math.Exp(a), "abs" => Math.Abs(a), "sqrt" => Math.Sqrt(a),
+                "ln" => Math.Log(a), "log" => Math.Log10(a),
+                _ => throw new InvalidOperationException()
+            };
+            if (constant && value == 0 && a != 0 && (Op is "exp" or "/" or "^" || Op == "*" && b != 0))
+                throw new ArithmeticException("Слишком малая константа в формуле.");
+            return double.IsFinite(value) ? value :
+                throw new ArithmeticException("Значение не определено или возникло переполнение.");
+        }
     }
 }

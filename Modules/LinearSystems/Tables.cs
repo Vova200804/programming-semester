@@ -15,7 +15,7 @@ public static class Tables
     public static bool TryNumber(string? text,out double v)
     {
         v=0;
-        if (text==null || text.Contains('\0') || !double.TryParse(text.Replace(',','.'),NumberStyles.Float,Inv,out v)
+        if (text==null || text.Contains('\0') || !double.TryParse(text.Replace('−','-').Replace(',','.'),NumberStyles.Float,Inv,out v)
             || !double.IsFinite(v)) return false;
         if (v!=0) return true;
 
@@ -37,16 +37,28 @@ public static class Tables
 
     public static double[,] Parse(string[][] rows)
     {
+        ArgumentNullException.ThrowIfNull(rows);
+        if (rows.Any(r=>r==null)) throw new FormatException("В таблице есть пустая строка.");
         bool header=rows.Length>0 && rows[0].FirstOrDefault()?.Trim().ToUpperInvariant() is "A1" or "А1";
         int n=rows.Length-(header?1:0);
         if(n<2 || n>50) throw new FormatException("Нужно от 2 до 50 строк с числами.");
+        bool hasX=false;
+        if(header)
+        {
+            var labels=rows[0].Select(s=>(s??"").Trim().ToUpperInvariant()
+                .Replace('А','A').Replace('В','B').Replace('Х','X')).ToArray();
+            hasX=labels.Last()=="X";
+            if(labels.Length!=n+(hasX?2:1) || labels[n]!="B" ||
+               Enumerable.Range(0,n).Any(j=>labels[j]!="A"+(j+1)))
+                throw new FormatException("Проверьте заголовок таблицы. Ожидаются A1, …, AN, B и необязательный X.");
+        }
         var a=new double[n,n+1];
         for(int i=0;i<n;i++)
         {
             var row=rows[i+(header?1:0)];
-            if(row.Length!=n+1 && !(header && row.Length==n+2 && rows[0].Last().Trim()=="X"))
+            if(row.Length!=n+1 && !(hasX && row.Length==n+2))
                 throw new FormatException($"В строке {i+1} ожидается {n+1} значений (A и B).");
-            for(int j=0;j<=n;j++) a[i,j]=Number(row[j],i,j);
+            for(int j=0;j<=n;j++) a[i,j]=Number(row[j],i+(header?1:0),j);
         }
         return a;
     }

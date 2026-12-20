@@ -66,9 +66,13 @@ public partial class MainWindow : Window
 
         QuadraticSolution result = QuadraticSolver.Solve(a, b, c);
         Solutions.Visibility = Visibility.Visible;
-        DValue.Text = $"D = {Factor(Dec(b))}² − 4 · {Factor(Dec(a))} · {Factor(Dec(c))} = {Dec(result.Discriminant)}";
-        SumValue.Text = $"S = −b / a {Value(result.Sum)}";
-        ProductValue.Text = $"P = c / a {Value(result.Product)}";
+        decimal square = b * b, term = 4 * a * c, d = result.Discriminant;
+        string relation = square - d == term && d + term == square ? "=" : "≈";
+        DValue.Text = $"D = {Factor(Dec(b))}² − 4 · {Factor(Dec(a))} · {Factor(Dec(c))} {relation} {Dec(d)}";
+        // На обычной точности два разных корня могут выглядеть как один.
+        bool detailed = d > 0 && d < square / 1000000000000m;
+        SumValue.Text = $"S = −b / a {Value(result.Sum, detailed: detailed)}";
+        ProductValue.Text = $"P = c / a {Value(result.Product, detailed: detailed)}";
 
         if (result.ByDiscriminant is not { } roots || result.ByVieta is not { } vieta)
         {
@@ -82,30 +86,31 @@ public partial class MainWindow : Window
         bool repeated = result.Discriminant == 0;
         DFormula.Text = repeated ? "x = −b / (2a)" : "x₁,₂ = (−b ± √D) / (2a)";
         VietaFormula.Text = repeated ? "x₁ = x₂ = S / 2" : "x₁,₂ = S / 2 ± √((S / 2)² − P)";
-        DiscriminantAnswer.Text = Answer(roots, repeated);
-        VietaAnswer.Text = Answer(vieta, repeated);
+        DiscriminantAnswer.Text = Answer(roots, repeated, detailed);
+        VietaAnswer.Text = Answer(vieta, repeated, detailed);
 
         Verification.Visibility = Visibility.Visible;
         CheckTitle.Text = result.VietaCheck ? "Проверка по теореме Виета пройдена" : "Проверьте точность вычислений";
-        string first = Num(roots.X1);
-        string second = Factor(Num(roots.X2));
-        bool rounded = IsRounded(roots.X1) || IsRounded(roots.X2);
-        string sum = Value(result.Sum, rounded || roots.X1 + roots.X2 != result.Sum);
-        string product = Value(result.Product, rounded || roots.X1 * roots.X2 != result.Product);
+        string first = Num(roots.X1, detailed);
+        string second = Factor(Num(roots.X2, detailed));
+        bool rounded = detailed || IsRounded(roots.X1) || IsRounded(roots.X2);
+        string sum = Value(result.Sum, rounded || roots.X1 + roots.X2 != result.Sum, detailed);
+        string product = Value(result.Product, rounded || roots.X1 * roots.X2 != result.Product, detailed);
         CheckSum.Text = $"{first} + {second} {sum}";
         CheckProduct.Text = $"{first} · {second} {product}";
     }
 
-    private static string Answer(Roots roots, bool repeated) => repeated
+    private static string Answer(Roots roots, bool repeated, bool detailed) => repeated
         ? $"x₁ = x₂ {Value(roots.X1)}"
-        : $"x₁ {Value(roots.X1)}     x₂ {Value(roots.X2)}";
+        : $"x₁ {Value(roots.X1, detailed: detailed)}     x₂ {Value(roots.X2, detailed: detailed)}";
 
     private static bool IsRounded(double value) =>
         double.Parse(value.ToString("G12", Russian), Russian) != value;
 
-    private static string Value(double value, bool approximate = false) =>
-        (approximate || IsRounded(value) ? "≈ " : "= ") + Num(value);
+    private static string Value(double value, bool approximate = false, bool detailed = false) =>
+        (approximate || detailed || IsRounded(value) ? "≈ " : "= ") + Num(value, detailed);
     private static string Factor(string value) => value.StartsWith('−') ? $"({value})" : value;
-    private static string Dec(decimal value) => value.ToString("G29", Russian).Replace('-', '−');
-    private static string Num(double value) => value == 0 ? "0" : value.ToString("G12", Russian).Replace('-', '−');
+    private static string Dec(decimal value) => value.ToString("0.############################", Russian).Replace('-', '−');
+    private static string Num(double value, bool detailed = false) =>
+        value == 0 ? "0" : value.ToString(detailed ? "G16" : "G12", Russian).Replace('-', '−');
 }

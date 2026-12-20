@@ -12,9 +12,16 @@ internal sealed record QuadraticSolution(decimal Discriminant, double Sum, doubl
                                         double OffsetSquared, Roots? ByDiscriminant, Roots? ByVieta)
 {
     // Учитываем погрешность сложения корней противоположного знака.
-    public bool VietaCheck => ByDiscriminant is { } roots
-        && Math.Abs(roots.X1 + roots.X2 - Sum) <= 1e-12 * (Math.Abs(roots.X1) + Math.Abs(roots.X2))
-        && Math.Abs(roots.X1 * roots.X2 - Product) <= 1e-12 * Math.Abs(Product);
+    public bool VietaCheck => ByDiscriminant is { } first && ByVieta is { } second
+        && Matches(first) && Matches(second)
+        && Close(first.X1, second.X1) && Close(first.X2, second.X2);
+
+    private bool Matches(Roots roots) =>
+        Math.Abs(roots.X1 + roots.X2 - Sum) <= 1e-12 * (Math.Abs(roots.X1) + Math.Abs(roots.X2))
+        && Close(roots.X1 * roots.X2, Product);
+
+    private static bool Close(double x, double y) =>
+        Math.Abs(x - y) <= 1e-12 * Math.Max(Math.Abs(x), Math.Abs(y));
 }
 
 internal static class QuadraticSolver
@@ -27,7 +34,7 @@ internal static class QuadraticSolver
         const NumberStyles style = NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign;
         // При 14 цифрах у каждого коэффициента b² и 4ac помещаются в decimal.
         return decimal.TryParse(text, style, CultureInfo.InvariantCulture, out value)
-            && text.TrimStart('+', '-', '0').Count(char.IsAsciiDigit) <= MaxDigits;
+            && !text.Contains('\0') && text.TrimStart('+', '-', '0').Count(char.IsAsciiDigit) <= MaxDigits;
     }
 
     public static QuadraticSolution Solve(decimal a, decimal b, decimal c)

@@ -1,9 +1,13 @@
 using System.Numerics;
+using System.Globalization;
 
 namespace Semester.LinearSystems;
 
 public enum SolutionKind { Unique, Infinite, Inconsistent, PrecisionLimit }
-public record Solution(SolutionKind Kind, double[]? X = null, int FreeCount = 0);
+public record Solution(SolutionKind Kind, double[]? X = null, int FreeCount = 0)
+{
+    public bool Refined { get; init; }
+}
 
 public static class Solver
 {
@@ -12,6 +16,7 @@ public static class Solver
 
     public static double[,] Generate(int n)
     {
+        if (n is < 2 or > 50) throw new ArgumentOutOfRangeException(nameof(n),"Размер N от 2 до 50.");
         var a = new double[n, n+1];
         for (int i=0; i<n; i++)
         {
@@ -27,6 +32,7 @@ public static class Solver
 
     public static Solution Solve(double[,] input, int method)
     {
+        ArgumentNullException.ThrowIfNull(input);
         int n=input.GetLength(0);
         if (n<2 || n>50 || input.GetLength(1)!=n+1)
             throw new ArgumentException("Нужны N строк и N+1 столбцов, 2 ≤ N ≤ 50.");
@@ -34,10 +40,11 @@ public static class Solver
         foreach (double value in input)
             if (!double.IsFinite(value)) return Precision;
 
-        // Округление может сделать ненулевым даже последний ведущий элемент
-        // вырожденной системы. При строгом диагональном преобладании ранг
-        // заведомо полный, в остальных случаях проверяем его до масштабирования.
-        if (!Dominant(input) && CheckRank(input) is { } singular) return singular;
+        // Малая невязка ещё не гарантирует точности X у почти зависимых строк.
+        // При проверке ранга сохраняем также результат точной обратной подстановки.
+        var check = Dominant(input) ? null : ExactCheck(input);
+        if (check is { Kind: not SolutionKind.Unique }) return check;
+        Solution Refine() => check ?? ExactCheck(input);
 
         var m=new double[n,n+1];
         for (int i=0; i<n; i++)
@@ -48,7 +55,7 @@ public static class Solver
             for (int j=0; j<=n; j++)
             {
                 double v=input[i,j]/scale;
-                if (!double.IsFinite(v) || (v==0 && input[i,j]!=0)) return Precision;
+                if (!double.IsFinite(v) || (v==0 && input[i,j]!=0)) return Refine();
                 m[i,j]=j==n ? -v : v;
             }
         }
@@ -71,10 +78,12 @@ public static class Solver
         for (int j=0;j<n;j++)
         {
             double value=x[j]/scales[j];
-            if (!double.IsFinite(value) || (value==0 && x[j]!=0)) return Precision;
+            if (!double.IsFinite(value) || (value==0 && x[j]!=0)) return Refine();
+            if (check?.X is { } reference &&
+                Math.Abs(value-reference[j]) > Eps*Math.Abs(reference[j])) return check;
             x[j]=value;
         }
-        return SmallResidual(input,x) ? answer : Precision;
+        return SmallResidual(input,x,check==null) ? answer : Refine();
     }
 
     static bool Dominant(double[,] a)
@@ -85,14 +94,14 @@ public static class Solver
             double sum=0;
             for (int j=0;j<n;j++)
                 if (i!=j) sum+=Math.Abs(a[i,j]);
-            if (Math.Abs(a[i,i])<=sum*(1+Eps)) return false;
+            if (Math.Abs(a[i,i])<=sum*1.01) return false;
         }
         return true;
     }
 
     // Проверяем AX + B в исходных координатах. Общий двоичный сдвиг строки
     // позволяет сравнивать остаток и сумму модулей без переполнения.
-    static bool SmallResidual(double[,] input,double[] x)
+    static bool SmallResidual(double[,] input,double[] x,bool checkCancellation=false)
     {
         int n=x.Length;
         for (int i=0;i<n;i++)
@@ -102,16 +111,18 @@ public static class Solver
                 if (input[i,j]!=0 && x[j]!=0)
                     scale=Math.Max(scale,Math.ILogB(Math.Abs(input[i,j]))+Math.ILogB(Math.Abs(x[j])));
             if (scale==int.MinValue) continue;
-            double residual=Math.ScaleB(input[i,n],-scale), norm=Math.Abs(residual);
+            double residual=Math.ScaleB(input[i,n],-scale), norm=Math.Abs(residual), diagonal=0;
             for (int j=0;j<n;j++)
             {
                 if (input[i,j]==0 || x[j]==0) continue;
                 int power=Math.ILogB(Math.Abs(input[i,j]));
                 double term=Math.ScaleB(input[i,j],-power)*Math.ScaleB(x[j],power-scale);
+                if (i==j) diagonal=Math.Abs(term);
                 residual+=term;
                 norm+=Math.Abs(term);
             }
             if (Math.Abs(residual)>1e-9*norm) return false;
+            if (checkCancellation && diagonal < 1e-6*norm) return false;
         }
         return true;
     }
@@ -158,37 +169,61 @@ public static class Solver
         return new(SolutionKind.Unique,x);
     }
 
-    // Проверяем совместность именно тех чисел, которые принял double.
-    // Общий двоичный множитель строки не влияет на её ранг.
-    static Solution? CheckRank(double[,] input)
+    // Используем ту же десятичную запись, что в таблице: например, 0,3 и 0,1
+    // должны отличаться ровно в три раза. Формат R сохраняет все цифры ввода,
+    // различимые после преобразования в double.
+    static (long Digits, int Power) DecimalParts(double value)
+    {
+        if (Math.Abs(value) < 1e16 && value == Math.Truncate(value)) return ((long)value, 0);
+        var culture=CultureInfo.InvariantCulture;
+        string text=value.ToString("R",culture);
+        int e=text.IndexOf('E');
+        int power=e<0 ? 0 : int.Parse(text.AsSpan(e+1),culture);
+        if (e>=0) text=text[..e];
+        int dot=text.IndexOf('.');
+        if (dot>=0)
+        {
+            power-=text.Length-dot-1;
+            text=text.Remove(dot,1);
+        }
+        return (long.Parse(text,culture),power);
+    }
+
+    static Solution ExactCheck(double[,] input)
     {
         int n=input.GetLength(0);
         var a=new BigInteger[n,n+1];
+        var parts=new (long Digits,int Power)[n,n+1];
+        var column=Enumerable.Repeat(int.MaxValue,n+1).ToArray();
         for (int i=0;i<n;i++)
         {
-            // Сокращаем общую степень двойки, включая нули в конце мантисс.
+            // Умножаем каждую строку на степень 10 до получения целых чисел.
             int minPower=int.MaxValue;
             for (int j=0;j<=n;j++)
-                if (input[i,j]!=0)
-                {
-                    int power=Math.ILogB(Math.Abs(input[i,j]));
-                    long mantissa=(long)Math.ScaleB(input[i,j],52-power);
-                    minPower=Math.Min(minPower,power+BitOperations.TrailingZeroCount((ulong)mantissa));
-                }
-            for (int j=0;j<=n;j++)
             {
-                double value=input[i,j];
-                if (value==0) continue;
-                int power=Math.ILogB(Math.Abs(value));
-                // Масштабируем до 53-битной целой мантиссы без округления.
-                long mantissa=(long)Math.ScaleB(value,52-power);
-                a[i,j]=new BigInteger(mantissa) << (power-minPower);
+                parts[i,j]=DecimalParts(input[i,j]);
+                if (parts[i,j].Digits!=0) minPower=Math.Min(minPower,parts[i,j].Power);
             }
+            for (int j=0;j<=n;j++)
+                if (parts[i,j].Digits!=0)
+                {
+                    parts[i,j].Power-=minPower;
+                    column[j]=Math.Min(column[j],parts[i,j].Power);
+                }
+        }
+        // Сокращаем также общие степени десяти в каждом столбце.
+        for (int j=0;j<=n;j++)
+        {
+            if (column[j]==int.MaxValue) column[j]=0;
+            for (int i=0;i<n;i++)
+                if (parts[i,j].Digits!=0)
+                    a[i,j]=parts[i,j].Digits*BigInteger.Pow(10,parts[i,j].Power-column[j]);
         }
 
         // Исключение без дробей по схеме Барейса. Деление на предыдущий
         // ведущий элемент точное и ограничивает рост промежуточных чисел.
         int rank=0;
+        long work=0;
         BigInteger previous=BigInteger.One;
         for (int col=0;col<n;col++)
         {
@@ -199,6 +234,12 @@ public static class Solver
                 for (int j=col;j<=n;j++)
                     (a[pivot,j],a[rank,j])=(a[rank,j],a[pivot,j]);
             BigInteger leading=a[rank,col];
+            // Оценка числа операций с 32-битными частями больших чисел.
+            // Для плотных матриц с сотнями порядков разброса рост квадратичен
+            // по длине числа. Не блокируем окно на несколько минут.
+            long words=leading.GetBitLength()/32+1;
+            work+=words*words*(n-col)*(n-rank-1);
+            if (work>250_000_000) return Precision;
             for (int i=rank+1;i<n;i++)
             {
                 for (int j=col+1;j<=n;j++)
@@ -209,7 +250,28 @@ public static class Solver
             rank++;
         }
 
-        if (rank==n) return null;
+        if (rank==n)
+        {
+            // У всех x общий знаменатель — последний ведущий элемент.
+            // Вычисляем числители до деления, чтобы избежать потери значащих цифр.
+            var numerators=new BigInteger[n];
+            var x=new double[n];
+            for (int i=n-1;i>=0;i--)
+            {
+                var b=-a[i,n]*previous;
+                for (int j=i+1;j<n;j++) b-=a[i,j]*numerators[j];
+                var num=numerators[i]=b/a[i,i];
+                if (num.IsZero) continue;
+                int power=column[n]-column[i];
+                num*=BigInteger.Pow(10,Math.Max(0,power));
+                var den=previous*BigInteger.Pow(10,Math.Max(0,-power));
+                int shift=(int)(den.GetBitLength()-num.GetBitLength())+64;
+                var quotient=(num << Math.Max(shift,0))/(den << Math.Max(-shift,0));
+                x[i]=Math.ScaleB((double)quotient,-shift);
+                if (!double.IsFinite(x[i]) || x[i]==0) return Precision;
+            }
+            return SmallResidual(input,x) ? new Solution(SolutionKind.Unique,x){Refined=true} : Precision;
+        }
         for (int i=rank;i<n;i++)
             if (!a[i,n].IsZero) return new(SolutionKind.Inconsistent);
         return new(SolutionKind.Infinite,FreeCount:n-rank);

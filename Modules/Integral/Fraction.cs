@@ -49,6 +49,20 @@ internal readonly struct Fraction
         return new Fraction(rounded * Num.Sign, scale);
     }
 
+    public string FormatFixed()
+    {
+        if (Num.IsZero || BigInteger.Abs(Num) * 100 >= Den) return Round(15).Format(15, true);
+        // Для малых интегралов сохраняем значащие цифры даже при |I| < 10⁻¹⁵.
+        int exponent = BigInteger.Abs(Num).ToString().Length - Den.ToString().Length;
+        Fraction mantissa = this * new Fraction(BigInteger.Pow(10, -exponent), 1);
+        if (BigInteger.Abs(mantissa.Num) < mantissa.Den)
+        {
+            exponent--;
+            mantissa *= 10;
+        }
+        return mantissa.Round(14).Format(14, true) + "E" + exponent;
+    }
+
     // Вызывается после Round. Не конвертируем в double при формировании строки.
     public string Format(int digits, bool trim)
     {

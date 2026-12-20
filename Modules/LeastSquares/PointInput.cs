@@ -56,7 +56,7 @@ internal static class PointInput
     {
         text = text.TrimStart('\uFEFF');
         string first = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault(line => !string.IsNullOrWhiteSpace(line)) ?? "";
+            .FirstOrDefault(line => !string.IsNullOrWhiteSpace(line))?.Trim(' ') ?? "";
         string delimiter = first.Contains('\t') ? "\t" : first.Contains(';') ? ";" :
             first.Contains('"') || Regex.IsMatch(first, @"^[^,\s]+\s*,\s*[^,\s]+$") ? "," : " ";
         IEnumerable<(int, string, string)> Rows()
@@ -145,7 +145,14 @@ internal static class PointInput
             if (min == max) return min;
             return double.IsFinite(max - min) ? min + (max - min) * t : (1 - t) * min + t * max;
         }
-        return Enumerable.Range(0, count).Select(_ => new Sample(Between(minX, maxX), Between(minY, maxY)))
+        var points = Enumerable.Range(0, count).Select(_ => new Sample(Between(minX, maxX), Between(minY, maxY)))
             .OrderBy(p => p.X).ToArray();
+        // Если границы соседние в double, случайные числа могут округлиться в одну точку.
+        if (points[0].X == points[^1].X)
+        {
+            points[0] = points[0] with { X = minX };
+            points[^1] = points[^1] with { X = maxX };
+        }
+        return points;
     }
 }

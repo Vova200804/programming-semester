@@ -6,10 +6,12 @@ namespace Semester.Newton {
     private FunctionValue? rootBasis;
     private double rootExponent;
     private FunctionValue? factorA, factorB;
+    private FunctionValue? absoluteArgument;
 
     // Factors can change sign together without changing the product's sign.
     internal string FactorSigns() {
       if (rootBasis != null) return rootBasis.FactorSigns();
+      if (absoluteArgument != null) return absoluteArgument.FactorSigns();
       if (factorA != null && factorB != null) return factorA.FactorSigns() + factorB.FactorSigns();
       return value < 0 ? "-" : value > 0 ? "+" : "0";
     }
@@ -41,27 +43,31 @@ namespace Semester.Newton {
       return new FunctionValue(-argument.value, -argument.first, -argument.second) { residual = -argument.residual };
     }
 
+    private static ArithmeticException Underflow() =>
+      new ArithmeticException("Слишком малое ненулевое значение округлилось до нуля. Измените формулу или отрезок.");
+
     public static FunctionValue multiply(FunctionValue left, FunctionValue right) {
       double value;
       double first;
       double second;
 
       value = left.value * right.value;
+      if (value == 0 && left.value != 0 && right.value != 0) throw Underflow();
       first = left.first * right.value + left.value * right.first;
       second = left.second * right.value + 2.0 * left.first * right.first + left.value * right.second;
       return new FunctionValue(value, first, second) { factorA = left, factorB = right };
     }
 
     public static FunctionValue divide(FunctionValue left, FunctionValue right) {
-      FunctionValue reciprocal;
-      double inverse;
-
       if (right.value == 0.0) {
         throw new ArgumentException("Деление на ноль в формуле.");
       }
-      inverse = 1.0 / right.value;
-      reciprocal = compose(right, inverse, -inverse * inverse, 2.0 * inverse * inverse * inverse);
-      return multiply(left, reciprocal);
+      double value = left.value / right.value;
+      if (value == 0 && left.value != 0) throw Underflow();
+      // Дифференцируем равенство left = value * right без промежуточного 1 / right³.
+      double first = (left.first - value * right.first) / right.value;
+      double second = (left.second - value * right.second - 2 * first * right.first) / right.value;
+      return new FunctionValue(value, first, second) { factorA = left, factorB = right };
     }
 
     // The chain rule propagates both derivatives without a difference step.
@@ -79,7 +85,10 @@ namespace Semester.Newton {
       double second;
 
       if (exponent.first == 0.0 && exponent.second == 0.0) {
+        if (basis.value == 0 && exponent.value <= 0)
+          throw new ArgumentException("Ноль нельзя возводить в нулевую или отрицательную степень.");
         value = Math.Pow(basis.value, exponent.value);
+        if (value == 0 && basis.value != 0) throw Underflow();
         if (exponent.value == 0.0) {
           return new FunctionValue(value, 0.0, 0.0);
         }
@@ -130,6 +139,7 @@ namespace Semester.Newton {
           break;
         case "exp":
           value = Math.Exp(argument.value);
+          if (value == 0) throw Underflow();
           first = value;
           second = value;
           break;
@@ -141,6 +151,7 @@ namespace Semester.Newton {
           }
           value = Math.Log(argument.value) / logarithmBase;
           first = 1.0 / (argument.value * logarithmBase);
+          if (argument.value == 1) value = argument.residual / logarithmBase;
           second = -first / argument.value;
           break;
         case "sqrt":
@@ -168,7 +179,21 @@ namespace Semester.Newton {
         default:
           throw new ArgumentException("Неизвестная функция: " + name + ".");
       }
-      return compose(argument, value, first, second);
+      var result = compose(argument, value, first, second);
+      if (name == "abs") result.absoluteArgument = argument;
+      if (name == "sqrt" && value > 0)
+        result.residual = (Math.FusedMultiplyAdd(-value,value,argument.value) + argument.residual) / (2*value);
+      // Сохраняем малую разность с единицей для exp(x)-1 и 1-cos(x).
+      if (name == "exp" && Math.Abs(argument.value) < 0.5)
+        result.residual = 2 * Math.Sinh(argument.value / 2) * Math.Exp(argument.value / 2) - (value - 1);
+      if (name == "cos" && Math.Abs(argument.value) < 0.5)
+        result.residual = -2 * Math.Pow(Math.Sin(argument.value / 2), 2) - (value - 1);
+      if (name is "cos" or "sin" && Math.Abs(value) == 1) {
+        double phase = Math.Abs(argument.value % Math.PI);
+        if (phase != (name == "cos" ? 0 : Math.PI / 2))
+          result.residual = -value * first * first / 2;
+      }
+      return result;
     }
   }
 }

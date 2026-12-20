@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace Semester.Sorting;
@@ -14,7 +15,20 @@ internal static class XlsxReader
   private static readonly XNamespace PackageRelationships =
       "http://schemas.openxmlformats.org/package/2006/relationships";
 
-  public static List<double> ReadNumbers(string fileName, CancellationToken token)
+  private static XDocument Load(ZipArchiveEntry entry)
+  {
+    if (entry.Length > NumberReader.MaxBytes)
+      throw new InvalidDataException("Содержимое листа Excel превышает 32 МБ. Разделите таблицу на части.");
+    using var stream = entry.Open();
+    using var reader = XmlReader.Create(stream, new XmlReaderSettings
+    {
+      DtdProcessing = DtdProcessing.Prohibit,
+      MaxCharactersInDocument = NumberReader.MaxBytes
+    });
+    return XDocument.Load(reader);
+  }
+
+  public static ImportedValues ReadNumbers(string fileName, CancellationToken token)
   {
     token.ThrowIfCancellationRequested();
     using ZipArchive archive = ZipFile.OpenRead(fileName);
@@ -27,17 +41,20 @@ internal static class XlsxReader
         throw new InvalidDataException(
             "Не найден первый лист Excel.");
 
-    using Stream sheetStream = sheetEntry.Open();
-    XDocument sheet = XDocument.Load(sheetStream);
+    token.ThrowIfCancellationRequested();
+    XDocument sheet = Load(sheetEntry);
 
-    var result = new List<double>();
+    var result = new ImportedValues();
 
     foreach (XElement cell in sheet.Descendants(Spreadsheet + "c"))
     {
       token.ThrowIfCancellationRequested();
       string type = (string?)cell.Attribute("t") ?? "";
       if (type is "b" or "e" or "d")
+      {
+        result.SkipField();
         continue;
+      }
       string? text;
 
       if (type == "inlineStr")
@@ -52,17 +69,22 @@ internal static class XlsxReader
       }
 
       if (text is null)
+      {
+        if (cell.Element(Spreadsheet + "f") != null) result.SkipField();
         continue;
+      }
 
       if (type == "s")
       {
         if (!int.TryParse(text, out int index) || index < 0 || index >= sharedStrings.Count)
+        {
+          result.SkipField();
           continue;
+        }
         text = sharedStrings[index];
       }
 
-      if (NumberReader.TryNumber(text, out double value))
-        result.Add(value);
+      result.ReadField(text);
     }
 
     return result;
@@ -76,8 +98,7 @@ internal static class XlsxReader
     if (entry is null)
       return [];
 
-    using Stream stream = entry.Open();
-    XDocument document = XDocument.Load(stream);
+    XDocument document = Load(entry);
 
     return document
         .Descendants(Spreadsheet + "si")
@@ -99,14 +120,8 @@ internal static class XlsxReader
         throw new InvalidDataException(
             "Не найдены связи книги Excel.");
 
-    XDocument workbook;
-    XDocument relations;
-
-    using (Stream stream = workbookEntry.Open())
-      workbook = XDocument.Load(stream);
-
-    using (Stream stream = relationsEntry.Open())
-      relations = XDocument.Load(stream);
+    XDocument workbook = Load(workbookEntry);
+    XDocument relations = Load(relationsEntry);
 
     XElement firstSheet =
         workbook.Descendants(Spreadsheet + "sheet").FirstOrDefault() ??

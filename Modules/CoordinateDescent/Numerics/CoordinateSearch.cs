@@ -3,6 +3,8 @@ namespace CoordinateDescent.Numerics;
 public readonly record struct Interval(double Min, double Max)
 {
     public double Width => Max - Min;
+    internal bool Valid => double.IsFinite(Min) && double.IsFinite(Max) && Min <= Max;
+    internal bool ContainsZero => Min <= 0 && Max >= 0;
 
     public void Validate(string name, double start, double tolerance)
     {
@@ -15,7 +17,8 @@ public readonly record struct Interval(double Min, double Max)
             throw new ArgumentException($"Для диапазона {name} точность слишком высока. Увеличьте ε.");
     }
 
-    public double At(double t) => t <= 0 ? Min : t >= 1 ? Max : Min + t * Width;
+    public double At(double t) => t <= 0 ? Min : t >= 1 ? Max :
+        Math.Clamp(t <= .5 ? Min + t * Width : Max - (1 - t) * Width, Min, Max);
 }
 
 public record Problem(Function F, Interval X, Interval Y, double X0, double Y0, double Tolerance, int Limit)
@@ -56,21 +59,25 @@ public record Result(IReadOnlyList<Step> Steps, bool Converged)
 
 public static class CoordinateSearch
 {
-    public static Result Solve(Problem p)
+    public static Result Solve(Problem p, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         p.Validate();
+        Formula.CheckDomain(p, token);
+        var search = p with { F = Formula.ForSearch(p.F) };
         double x = p.X0, y = p.Y0;
         var steps = new List<Step> { new(0, "Старт", x, y, p.Value(x, y), 0) };
         double innerTolerance = p.Tolerance / 8;
 
         for (int cycle = 1; cycle <= p.Limit; cycle++)
         {
+            token.ThrowIfCancellationRequested();
             double oldX = x, oldY = y;
 
             // Сначала зафиксируем y, затем зафиксируем уже найденное x.
-            x = Minimize(u => p.Value(u, y), p.X, x, innerTolerance);
+            x = Minimize(search, true, y, x, innerTolerance);
             steps.Add(new(cycle, "x", x, y, p.Value(x, y), Math.Abs(x - oldX)));
-            y = Minimize(v => p.Value(x, v), p.Y, y, innerTolerance);
+            y = Minimize(search, false, x, y, innerTolerance);
             steps.Add(new(cycle, "y", x, y, p.Value(x, y), Math.Abs(y - oldY)));
 
             double change = Math.Max(Math.Abs(x - oldX), Math.Abs(y - oldY));
@@ -80,9 +87,28 @@ public static class CoordinateSearch
     }
 
     // Одномерная минимизация золотым сечением для унимодального среза функции.
-    private static double Minimize(Func<double, double> f, Interval range, double initial, double tolerance)
+    private static double Minimize(Problem problem, bool alongX, double other, double initial, double tolerance)
     {
-        double left = range.Min, right = range.Max;
+        Interval range = alongX ? problem.X : problem.Y;
+        double f(double t) => alongX ? problem.Value(t, other) : problem.Value(other, t);
+        // Равенство двух первых проб не означает, что весь срез постоянен.
+        // Предварительные пробы дают интервал для уточнения золотым сечением.
+        double best = initial, minimum = f(initial);
+        bool flat = true;
+        const int probes = 64;
+        for (int i = 0; i <= probes; i++)
+        {
+            double u = range.At((double)i / probes), value = f(u);
+            if (value != minimum) flat = false;
+            if (value < minimum)
+            {
+                best = u;
+                minimum = value;
+            }
+        }
+        if (flat) return Formula.ProbeFlatSlice(problem.F, alongX, other, range, best, minimum, tolerance);
+        double radius = range.Width / probes;
+        double left = Math.Max(range.Min, best - radius), right = Math.Min(range.Max, best + radius);
         double ratio = (Math.Sqrt(5) - 1) / 2;
         double a = right - ratio * (right - left);
         double b = left + ratio * (right - left);
@@ -109,8 +135,7 @@ public static class CoordinateSearch
         }
 
         // Включаем границы и старую точку. На плоском участке останемся на месте.
-        double best = initial, minimum = f(initial);
-        foreach (double u in new[] { range.Min, range.Max, a, b, left + (right - left) / 2 })
+        foreach (double u in new[] { a, b, left + (right - left) / 2 })
         {
             double value = f(u);
             if (value < minimum)

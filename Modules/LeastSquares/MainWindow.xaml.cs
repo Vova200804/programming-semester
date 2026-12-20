@@ -145,8 +145,8 @@ public partial class MainWindow : Window
         row.Children.Add(toggle);
         var sum = new TextBlock
         {
-            Text = fit.Available ? Approximation.SumText(fit.Error) : "—",
-            ToolTip = fit.Available ? $"S = {fit.Error:G16}" : null,
+            Text = fit.Available ? fit.ErrorText() : "—",
+            ToolTip = fit.Available ? $"S = {fit.ErrorText(14)}" : null,
             Width = 85, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
             FontSize = 13, Foreground = CurvePlot.BrushOf("#385A65")
         };

@@ -12,10 +12,12 @@ public partial class MainWindow : Window
     private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(82, 107, 114));
     private const string AxisHint = "По горизонтали — x, по вертикали — y. Темнее там, где f меньше.";
     private bool ready;
+    private CancellationTokenSource? calculation;
 
     public MainWindow()
     {
         InitializeComponent();
+        Closed += (_, _) => calculation?.Cancel();
         Language = XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag);
         Plot.Hover += text => CursorValue.Text = text.Length == 0 ? AxisHint : text;
     }
@@ -69,7 +71,7 @@ public partial class MainWindow : Window
             return value;
         }
 
-        if (!int.TryParse(Limit.Text, out int limit))
+        if (Limit.Text.Contains('\0') || !int.TryParse(Limit.Text, out int limit))
             throw new ArgumentException("Введите целое число циклов от 1 до 1000.");
 
         return new Problem(Formula.Parse(FormulaBox.Text),
@@ -85,10 +87,14 @@ public partial class MainWindow : Window
         if (!Inputs.IsEnabled) return;
         Inputs.IsEnabled = false;
         ClearResult("Идёт расчёт…");
+        using var source = new CancellationTokenSource();
+        calculation = source;
         try
         {
             var problem = ReadProblem();
-            var map = await Task.Run(() => new LevelMap(problem, CoordinateSearch.Solve(problem)));
+            var token = source.Token;
+            var map = await Task.Run(() => new LevelMap(problem, CoordinateSearch.Solve(problem, token), token), token);
+            token.ThrowIfCancellationRequested();
             var result = map.Result;
             var last = result.Last;
             Plot.Show(map);
@@ -96,18 +102,23 @@ public partial class MainWindow : Window
             CursorValue.Text = AxisHint;
             Steps.ItemsSource = result.Steps;
 
-            Answer.Text = $"x = {last.X:G12}\ny = {last.Y:G12}\nf = {last.Value:G12}";
+            Answer.Text = $"x = {last.X:G}\ny = {last.Y:G}\nf = {last.Value:G}";
             CycleCount.Text = $"Циклов выполнено — {last.Cycle}";
             if (result.Converged)
             {
                 double change = Math.Max(result.Steps[^2].Distance, last.Distance);
-                State.Text = $"Условие остановки выполнено. За последний цикл max(|Δx|, |Δy|) = {change:G4} ≤ ε.";
+                State.Text = $"Условие остановки выполнено. За последний цикл max(|Δx|, |Δy|) = {change:G4} ≤ ε. " +
+                             "Малый шаг не гарантирует глобальный минимум.";
             }
             else
             {
                 State.Foreground = Brushes.DarkOrange;
                 State.Text = "Исчерпан лимит циклов. Показано последнее приближение. Попробуйте увеличить лимит.";
             }
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested)
+        {
+            // Окно закрыто, результат больше не нужен.
         }
         catch (Exception ex) when (ex is ArgumentException or ArithmeticException)
         {
@@ -116,7 +127,8 @@ public partial class MainWindow : Window
         }
         finally
         {
-            Inputs.IsEnabled = true;
+            calculation = null;
+            if (!source.IsCancellationRequested) Inputs.IsEnabled = true;
         }
     }
 }

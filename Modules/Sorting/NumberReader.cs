@@ -5,40 +5,75 @@ using System.Text.RegularExpressions;
 
 namespace Semester.Sorting;
 
+internal sealed class ImportedValues : List<double>
+{
+  public int Skipped { get; private set; }
+  public void SkipField() => Skipped++;
+
+  public void ReadField(string? text)
+  {
+    if (string.IsNullOrWhiteSpace(text))
+      return;
+    if (!NumberReader.TryNumber(text, out double value))
+    {
+      Skipped++;
+      return;
+    }
+
+    if (Count >= 500_000)
+      throw new InvalidDataException("В файле больше 500 000 чисел. Разделите его на части.");
+    Add(value);
+  }
+}
+
 internal static class NumberReader
 {
-  private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
+  internal const int MaxBytes = 32 * 1024 * 1024;
+  private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = MaxBytes };
 
   public static bool TryNumber(string text, out double value)
   {
-    return double.TryParse(text.Trim().Replace(',', '.'), NumberStyles.Float,
-        CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+    string number = text.Trim().Replace(',', '.').Replace('−', '-');
+    if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+        || !double.IsFinite(value) || number.Contains('\0'))
+      return false;
+
+    // TryParse может округлить слишком маленькое число до нуля.
+    if (value == 0)
+      return !number.Split('e', 'E')[0].Any(c => c is >= '1' and <= '9');
+
+    // Начиная с 2^53 соседние целые числа могут превратиться в одно значение.
+    if (Math.Abs(value) >= 9007199254740992d
+        && decimal.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var exact))
+      return decimal.IsInteger(exact) && new System.Numerics.BigInteger(exact) == new System.Numerics.BigInteger(value);
+    return true;
   }
 
-  public static List<double> ReadFile(string path, CancellationToken token)
+  public static ImportedValues ReadFile(string path, CancellationToken token)
   {
+    token.ThrowIfCancellationRequested();
+    if (new FileInfo(path).Length > MaxBytes)
+      throw new InvalidDataException("Файл больше 32 МБ. Разделите его на части.");
     if (string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase))
       return XlsxReader.ReadNumbers(path, token);
 
-    token.ThrowIfCancellationRequested();
     string content = File.ReadAllText(path);
     bool plainText = string.Equals(Path.GetExtension(path), ".txt", StringComparison.OrdinalIgnoreCase);
     return ReadNumbers(content, token, plainText);
   }
 
-  public static List<double> ReadNumbers(string content, CancellationToken token,
+  public static ImportedValues ReadNumbers(string content, CancellationToken token,
       bool plainText = false, bool google = false)
   {
     token.ThrowIfCancellationRequested();
-    var numbers = new List<double>();
+    var numbers = new ImportedValues();
     var field = new StringBuilder();
     bool quoted = false;
     bool useComma = google || (!plainText && !HasOtherSeparator(content));
 
     void AddField()
     {
-      if (TryNumber(field.ToString(), out double number))
-        numbers.Add(number);
+      numbers.ReadField(field.ToString());
       field.Clear();
     }
 
@@ -107,7 +142,7 @@ internal static class NumberReader
         : $"{prefix}{id}/export?format=csv{suffix}";
   }
 
-  public static async Task<List<double>> ReadGoogleAsync(string link, CancellationToken token)
+  public static async Task<ImportedValues> ReadGoogleAsync(string link, CancellationToken token)
   {
     string url = ConvertGoogleLink(link);
     try

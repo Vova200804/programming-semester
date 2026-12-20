@@ -16,7 +16,7 @@ public sealed class LevelMap
     public BitmapSource Fill { get; }
     public List<(Point A, Point B, bool Major)> Lines { get; } = [];
 
-    public LevelMap(Problem p, Result result)
+    public LevelMap(Problem p, Result result, CancellationToken token = default)
     {
         Problem = p;
         Result = result;
@@ -24,6 +24,7 @@ public sealed class LevelMap
         for (int j = 0; j <= Rows; j++)
         for (int i = 0; i <= Columns; i++)
         {
+            if (i == 0) token.ThrowIfCancellationRequested();
             double value = p.Value(p.X.At((double)i / Columns), p.Y.At(1 - (double)j / Rows));
             heights[i, j] = value;
             min = Math.Min(min, value);
@@ -51,7 +52,10 @@ public sealed class LevelMap
 
         // Сгущаем уровни около минимума, чтобы были видны последние шаги.
         for (int k = 1; k < 18; k++)
+        {
+            token.ThrowIfCancellationRequested();
             AddLevel(Math.Pow(k / 18.0, 2), k % 3 == 0);
+        }
     }
 
     private void AddLevel(double level, bool major)

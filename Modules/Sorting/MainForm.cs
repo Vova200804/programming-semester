@@ -38,6 +38,9 @@ public sealed partial class MainForm : Form
 
     MenuStrip menu = CreateMenu();
     CreateInterface(menu);
+    directionInput.SelectedIndexChanged += (_, _) => ResetResults();
+    foreach (var check in algorithmChecks.Values)
+      check.CheckedChanged += (_, _) => ResetResults();
   }
 
   private MenuStrip CreateMenu()
@@ -343,6 +346,8 @@ public sealed partial class MainForm : Form
     resultsGrid.RowHeadersVisible = false;
     resultsGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
     resultsGrid.MultiSelect = false;
+    resultsGrid.SelectionChanged += (_, _) =>
+        resultButton.Enabled = resultsGrid.CurrentRow?.Tag is SortStat;
     resultsGrid.CellDoubleClick += (_, e) =>
     {
       if (e.RowIndex >= 0)
@@ -353,6 +358,10 @@ public sealed partial class MainForm : Form
     resultsGrid.Columns.Add("Time", "Время");
     resultsGrid.Columns.Add("Iterations", "Итераций");
     resultsGrid.Columns.Add("Result", "Результат");
+    // Время и счётчики представлены строками с единицами измерения.
+    // При алфавитной сортировке «10 мс» оказалось бы раньше «2 мс».
+    foreach (DataGridViewColumn column in resultsGrid.Columns)
+      column.SortMode = DataGridViewColumnSortMode.NotSortable;
     resultsGrid.Columns["Algorithm"]!.FillWeight = 28;
     resultsGrid.Columns["Time"]!.FillWeight = 18;
     resultsGrid.Columns["Iterations"]!.FillWeight = 16;

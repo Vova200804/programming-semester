@@ -73,7 +73,7 @@ internal sealed class PolynomialIntegral(Fraction[] c, Fraction a, Fraction b)
         if (digits == null)
         {
             Fraction fixedValue = integral + (u + v / count) / count;
-            return new Result(method, fixedValue.Round(15).Format(15, true), count, "");
+            return new Result(method, fixedValue.FormatFixed(), count, "");
         }
 
         int k = digits.Value;
