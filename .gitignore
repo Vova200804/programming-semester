@@ -1,0 +1,23 @@
+# Сборка и локальные данные Visual Studio
+[Bb]in/
+[Oo]bj/
+.vs/
+.nuget/
+.idea/
+artifacts/
+publish/
+*.user
+*.suo
+*.sln.docstates
+*.log
+*.tmp
+*.pdb
+Thumbs.db
+.DS_Store
+
+# Локальная конфигурация
+.env
+credentials*.json
+client*.json
+token*.json
+*.pfx

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Semester</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationIcon>Semester.ico</ApplicationIcon>
+    <Title>Программирование. Семестровая работа</Title>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Modules\Sorting\Sorting.csproj" />
+    <ProjectReference Include="..\Modules\Intervals\Intervals.csproj" />
+    <ProjectReference Include="..\Modules\Newton\Newton.csproj" />
+    <ProjectReference Include="..\Modules\Integral\Integral.csproj" />
+    <ProjectReference Include="..\Modules\LeastSquares\LeastSquares.csproj" />
+    <ProjectReference Include="..\Modules\LinearSystems\LinearSystems.csproj" />
+    <ProjectReference Include="..\Modules\CoordinateDescent\CoordinateDescent.csproj" />
+    <ProjectReference Include="..\Modules\Quadratics\Quadratics.csproj" />
+  </ItemGroup>
+</Project>

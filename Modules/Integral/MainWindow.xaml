@@ -1,0 +1,288 @@
+<Window x:Class="IntegralLab.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:IntegralLab"
+        Title="Вычисление определённого интеграла" Width="1200" Height="750"
+        MinWidth="930" MinHeight="620" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="14" Foreground="#142F3A"
+        UseLayoutRounding="True" Background="#F3F6F5"
+        Loaded="OnLoaded" Closed="OnClosed">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Ink" Color="#142F3A"/>
+        <SolidColorBrush x:Key="Soft" Color="#506D77"/>
+        <SolidColorBrush x:Key="Green" Color="#08766B"/>
+        <SolidColorBrush x:Key="Warning" Color="#A74708"/>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D5E4E1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="16,13"/>
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#34515E"/>
+            <Setter Property="Margin" Value="0,11,0,5"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Background" Value="#FAFCFB"/>
+            <Setter Property="BorderBrush" Value="#C6DBD7"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="7"
+                                BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="BorderBrush" Value="{StaticResource Green}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value=".6"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <EventSetter Event="TextChanged" Handler="OnEdited"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Height" Value="23"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="Pick" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <EventSetter Event="Click" Handler="OnEdited"/>
+        </Style>
+        <Style x:Key="Action" TargetType="ButtonBase">
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Background" Value="#FAFCFB"/>
+            <Setter Property="BorderBrush" Value="#C6DBD7"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ButtonBase">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="7"
+                                BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="BorderBrush" Value="#0B9384"/>
+                                <Setter Property="Opacity" Value=".85"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Opacity" Value=".7"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value=".55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Mode" TargetType="RadioButton" BasedOn="{StaticResource Action}">
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="{StaticResource Green}"/>
+                    <Setter Property="BorderBrush" Value="{StaticResource Green}"/>
+                    <Setter Property="Foreground" Value="White"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="Layout" Margin="18">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="330"/>
+            <ColumnDefinition Width="16"/>
+            <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+
+        <Border Style="{StaticResource Card}" Padding="0">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="19,14">
+                    <TextBlock Text="ЛАБОРАТОРНАЯ РАБОТА  06" FontSize="12"
+                               Foreground="{StaticResource Green}" FontWeight="SemiBold"/>
+                    <TextBlock Text="Определённый интеграл" FontSize="21" FontWeight="SemiBold" Margin="0,2,0,4"/>
+                    <StackPanel x:Name="InputPanel">
+                        <DockPanel Margin="0,9,0,6">
+                            <Button x:Name="Example" Style="{StaticResource Action}" DockPanel.Dock="Right"
+                                    Height="21" Foreground="{StaticResource Green}" Background="Transparent"
+                                    BorderBrush="Transparent" FontWeight="SemiBold" Content="Другой пример"
+                                    Click="OnExample"/>
+                            <TextBlock Text="Функция f(x)" Foreground="#34515E" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBox x:Name="Expression" Text="x^2+2*x-6" FontFamily="Consolas" FontSize="16"
+                                 AutomationProperties.Name="Функция f(x)"
+                                 ToolTipService.ShowDuration="30000">
+                            <TextBox.ToolTip>
+                                <TextBlock Text="Переменная x. Константы pi и e. Операции + − * / ^.&#10;sin, cos, tan, atan, arctan, tanh, sqrt, exp, abs, sign&#10;ln — натуральный логарифм, log и lg — десятичный.&#10;Углы в радианах. Пример записи — sin(x) + 2*x."/>
+                            </TextBox.ToolTip>
+                        </TextBox>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="Граница a"/>
+                                <TextBox x:Name="Start" Text="-2" AutomationProperties.Name="Граница a"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Style="{StaticResource Caption}" Text="Граница b"/>
+                                <TextBox x:Name="End" Text="3" AutomationProperties.Name="Граница b"/>
+                            </StackPanel>
+                        </Grid>
+                        <UniformGrid Columns="2" Margin="0,10,0,0">
+                            <RadioButton x:Name="ByPrecision" IsChecked="True" Content="По точности"
+                                         Style="{StaticResource Mode}" Margin="0,0,5,0" Checked="OnModeChanged"/>
+                            <RadioButton x:Name="ByCount" Content="По разбиениям"
+                                         Style="{StaticResource Mode}" Margin="5,0,0,0" Checked="OnModeChanged"/>
+                        </UniformGrid>
+                        <TextBlock x:Name="CountLabel" Style="{StaticResource Caption}" Text="Знаков после запятой (0–15)"/>
+                        <TextBox x:Name="Quantity" Text="3" ToolTip="От 0 до 15. Допуск ε = 0,5 · 10⁻ᵏ."
+                                 AutomationProperties.LabeledBy="{Binding ElementName=CountLabel}"/>
+                        <TextBlock Text="Методы интегрирования" Margin="0,13,0,5"
+                                   FontWeight="SemiBold" Foreground="#34515E"/>
+                        <CheckBox x:Name="LeftRule" Content="Левые прямоугольники" Style="{StaticResource Pick}"/>
+                        <CheckBox x:Name="RightRule" Content="Правые прямоугольники" Style="{StaticResource Pick}"/>
+                        <CheckBox x:Name="MiddleRule" Content="Средние прямоугольники" IsChecked="True" Style="{StaticResource Pick}"/>
+                        <CheckBox x:Name="TrapezoidRule" Content="Трапеции" IsChecked="True" Style="{StaticResource Pick}"/>
+                        <CheckBox x:Name="SimpsonRule" Content="Симпсон" IsChecked="True" Style="{StaticResource Pick}"/>
+                    </StackPanel>
+                    <UniformGrid Columns="2" Margin="0,9,0,0">
+                        <Button x:Name="Run" Content="Рассчитать" Margin="0,0,5,0" Click="OnRun" IsDefault="True"
+                                Style="{StaticResource Action}" Background="{StaticResource Green}" Foreground="White"
+                                BorderBrush="{StaticResource Green}" FontWeight="SemiBold"/>
+                        <Button x:Name="Clear" Content="Очистить" Margin="5,0,0,0" Style="{StaticResource Action}" Click="OnClear"/>
+                    </UniformGrid>
+                    <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,7,0,0" Foreground="{StaticResource Soft}"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition/>
+                <RowDefinition Height="14"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Border Style="{StaticResource Card}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="26"/>
+                        <RowDefinition/>
+                        <RowDefinition Height="20"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Style="{StaticResource Heading}" Text="График функции"/>
+                    <CheckBox x:Name="EqualScale" Content="Одинаковый масштаб" HorizontalAlignment="Right"
+                              VerticalAlignment="Center" FontSize="13" Click="OnScaleChanged"/>
+                    <local:FunctionGraph Grid.Row="1" x:Name="Graph" Margin="0,8,0,0"/>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" TextElement.Foreground="{StaticResource Soft}"
+                                TextElement.FontSize="13" VerticalAlignment="Center">
+                        <Rectangle Height="3" Width="21" Fill="#0E3A54" Margin="0,0,8,0"/>
+                        <TextBlock Text="f(x)"/>
+                        <Rectangle Height="13" Width="13" Fill="#BCE4DE" Stroke="#008070" Margin="24,0,8,0"/>
+                        <TextBlock Text="Разбиение"/>
+                        <Line X2="20" Stroke="#EB7D19" StrokeDashArray="3 2" StrokeThickness="1.5"
+                              VerticalAlignment="Center" Margin="24,0,8,0"/>
+                        <TextBlock Text="Границы интегрирования"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Border Grid.Row="2" Style="{StaticResource Card}" Padding="16,12">
+                <StackPanel>
+                    <DockPanel Height="26" Margin="0,0,0,6">
+                        <TextBlock Style="{StaticResource Heading}" Text="Результаты"/>
+                        <TextBlock HorizontalAlignment="Right" Foreground="{StaticResource Soft}" FontSize="13"
+                                   VerticalAlignment="Center" Text="Выберите строку для показа на графике"/>
+                    </DockPanel>
+                    <Grid Height="24" Margin="12,0" TextElement.Foreground="{StaticResource Soft}" TextElement.FontSize="13">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Метод" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="Интеграл" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="Разбиений" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                    <ListBox x:Name="Results" MinHeight="35" MaxHeight="212" BorderThickness="0" Padding="0"
+                             Background="Transparent" SelectionChanged="OnSelected"
+                             SizeChanged="OnTableSizeChanged"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="ToolTip" Value="{Binding Help}"/>
+                                <Setter Property="ToolTipService.ShowDuration" Value="30000"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border Background="{TemplateBinding Background}" CornerRadius="6"
+                                                    Padding="11,5" Margin="2,1" MinHeight="33">
+                                                <ContentPresenter/>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="#F0F7F6"/>
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="#DFF0EC"/>
+                                        <Setter Property="Foreground" Value="#005E55"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding Failed}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource Warning}"/>
+                                        <Setter Property="IsEnabled" Value="False"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="200"/>
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="Integral" Grid.Column="1" Text="{Binding IntegralText}" VerticalAlignment="Center"
+                                               TextWrapping="Wrap" MaxHeight="57" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="Count" Grid.Column="2" Text="{Binding CountText}" VerticalAlignment="Center"
+                                               Margin="6,0,0,0" TextWrapping="Wrap" TextAlignment="Right" MaxWidth="290"/>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True">
+                                        <Setter TargetName="Integral" Property="Text" Value="{Binding Value}"/>
+                                        <Setter TargetName="Count" Property="Text" Value="{Binding ShortCount}"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,240 @@
+<Window x:Class="CoordinateDescent.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:CoordinateDescent"
+        Title="Метод покоординатного спуска" Width="1150" Height="790" MinWidth="900" MinHeight="620"
+        WindowStartupLocation="CenterScreen" Background="#F3F6F5"
+        FontFamily="Segoe UI" Foreground="#152F38" FontSize="14" UseLayoutRounding="True"
+        Loaded="OnLoaded">
+    <Window.Resources>
+        <Style x:Key="Panel" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#DAE5E3"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="18,16"/>
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="#526B72"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="7,6"/>
+            <Setter Property="BorderBrush" Value="#C6D7D5"/>
+            <Setter Property="Background" Value="#FBFCFC"/>
+            <Setter Property="Foreground" Value="#152F38"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="MaxLength" Value="45"/>
+            <EventSetter Event="TextChanged" Handler="OnEdited"/>
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="#08766B"/>
+                    <Setter Property="Background" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="10,10"/>
+            <Setter Property="Background" Value="#08766B"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Frame" CornerRadius="7" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="Opacity" Value=".84"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Frame" Property="Opacity" Value=".65"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Frame" Property="Opacity" Value=".52"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#ECF3F1"/>
+            <Setter Property="Foreground" Value="#415F64"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="9,5"/>
+        </Style>
+        <Style TargetType="DataGridCell">
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#D8EFEB"/>
+                    <Setter Property="Foreground" Value="#104D46"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="20,16,20,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+            <Border CornerRadius="9" Background="#08766B" Width="43" Height="40" Margin="0,0,13,0">
+                <TextBlock Text="09" FontSize="18" FontWeight="SemiBold" Foreground="White"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <TextBlock Text="Покоординатный спуск" FontSize="25" VerticalAlignment="Center" FontWeight="SemiBold"/>
+        </StackPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="322"/>
+                <ColumnDefinition Width="16"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Panel}" Padding="0,10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="18,4,18,6">
+                        <StackPanel x:Name="Inputs">
+                            <TextBlock Text="Целевая функция f(x, y)" Style="{StaticResource Heading}"/>
+                            <TextBox x:Name="FormulaBox" TextWrapping="Wrap" FontFamily="Consolas" FontSize="15"
+                                     MinHeight="46" MaxLength="240" Margin="0,10,0,6"/>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="Умножение — *, степень — ^. Доступны sin, cos, tan, exp, ln, log, sqrt, abs, pi и e."/>
+                            <TextBlock Text="Область поиска" Style="{StaticResource Heading}" Margin="0,18,0,9"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="22"/>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Column="1" Style="{StaticResource Hint}" Text="От"/>
+                                <TextBlock Grid.Column="3" Style="{StaticResource Hint}" Text="До"/>
+                                <TextBlock Grid.Column="5" Style="{StaticResource Hint}" Text="Старт"/>
+                                <TextBlock Grid.Row="1" Text="x" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBox x:Name="XMin" Grid.Row="1" Grid.Column="1" Margin="0,4"/>
+                                <TextBox x:Name="XMax" Grid.Row="1" Grid.Column="3" Margin="0,4"/>
+                                <TextBox x:Name="XStart" Grid.Row="1" Grid.Column="5" Margin="0,4"/>
+                                <TextBlock Grid.Row="2" Text="y" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBox x:Name="YMin" Grid.Row="2" Grid.Column="1" Margin="0,4"/>
+                                <TextBox x:Name="YMax" Grid.Row="2" Grid.Column="3" Margin="0,4"/>
+                                <TextBox x:Name="YStart" Grid.Row="2" Grid.Column="5" Margin="0,4"/>
+                            </Grid>
+                            <Grid Margin="0,12,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Точность ε" Style="{StaticResource Hint}"/>
+                                    <TextBox x:Name="Tolerance" Margin="0,4,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Лимит циклов" Style="{StaticResource Hint}"/>
+                                    <TextBox x:Name="Limit" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="90"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Content="Найти минимум" Click="Calculate" IsDefault="True"/>
+                                <Button Grid.Column="2" Content="Пример" Click="Example" Background="#E2F2EE" Foreground="#085A50"/>
+                            </Grid>
+                        </StackPanel>
+                        <Border Height="1" Background="#DAE5E3" Margin="0,17,0,13"/>
+                        <Grid>
+                            <TextBlock Text="Результат" Style="{StaticResource Heading}"/>
+                            <TextBlock x:Name="CycleCount" Style="{StaticResource Hint}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBlock x:Name="Answer" FontFamily="Consolas" FontSize="16" Foreground="#08766B"
+                                   TextWrapping="Wrap" Margin="0,8,0,6"/>
+                        <TextBlock x:Name="State" Style="{StaticResource Hint}"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="1.85*"/>
+                    <RowDefinition Height="16"/>
+                    <RowDefinition Height="*" MinHeight="153"/>
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource Panel}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Style="{StaticResource Heading}" Text="Линии уровня"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Ellipse Width="10" Height="10" Stroke="#152F38" StrokeThickness="2"/>
+                            <TextBlock Text="Старт" Style="{StaticResource Hint}" Margin="6,0,16,0"/>
+                            <Border Height="3" Width="19" Background="#DC601E"/>
+                            <TextBlock Text="Путь" Style="{StaticResource Hint}" Margin="6,0,16,0"/>
+                            <Ellipse Width="11" Height="11" Fill="#08766B"/>
+                            <TextBlock Text="Итог" Style="{StaticResource Hint}" Margin="6,0,0,0"/>
+                        </StackPanel>
+                        <local:ContourPlot Grid.Row="1" x:Name="Plot" Margin="0,8,0,3" Cursor="Cross"/>
+                        <TextBlock x:Name="EmptyPlot" Grid.Row="1" Style="{StaticResource Hint}" Text="Выполните расчёт, чтобы увидеть график."
+                                   VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Row="2" x:Name="CursorValue" Style="{StaticResource Hint}" HorizontalAlignment="Center"/>
+                    </Grid>
+                </Border>
+                <Border Grid.Row="2" Style="{StaticResource Panel}" Padding="18,12,18,13">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Шаги метода" Style="{StaticResource Heading}" Margin="0,0,0,9"/>
+                        <TextBlock HorizontalAlignment="Right" Style="{StaticResource Hint}" Text="Выберите строку, чтобы отметить точку" Margin="0,3,0,0"/>
+                        <DataGrid Grid.Row="1" x:Name="Steps" AutoGenerateColumns="False" HeadersVisibility="Column"
+                                  IsReadOnly="True" CanUserReorderColumns="False" CanUserSortColumns="False"
+                                  CanUserResizeRows="False" SelectionMode="Single" GridLinesVisibility="None"
+                                  Background="White" AlternatingRowBackground="#F6FAF9" BorderThickness="0" FontSize="13"
+                                  SelectionChanged="SelectStep" ClipboardCopyMode="IncludeHeader">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Цикл" Binding="{Binding Cycle}" Width="60" MinWidth="55"/>
+                                <DataGridTextColumn Header="Ось" Binding="{Binding Axis}" Width="60" MinWidth="58"/>
+                                <DataGridTextColumn Header="x" Binding="{Binding X, StringFormat=G9}" Width="*" MinWidth="122"/>
+                                <DataGridTextColumn Header="y" Binding="{Binding Y, StringFormat=G9}" Width="*" MinWidth="122"/>
+                                <DataGridTextColumn Header="f(x, y)" Binding="{Binding Value, StringFormat=G9}" Width="1.2*" MinWidth="135"/>
+                                <DataGridTextColumn Header="Длина шага" Binding="{Binding Distance, StringFormat=G6}" Width="*" MinWidth="110"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

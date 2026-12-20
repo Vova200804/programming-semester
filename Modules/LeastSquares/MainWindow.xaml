@@ -1,0 +1,246 @@
+<Window x:Class="Mnk.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Mnk"
+        Title="Метод наименьших квадратов" Width="1200" Height="750" MinWidth="990" MinHeight="650"
+        WindowStartupLocation="CenterScreen" Style="{DynamicResource {x:Type Window}}" PreviewKeyDown="KeyPressed">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Ink" Color="#142F38"/>
+        <SolidColorBrush x:Key="Accent" Color="#08766B"/>
+        <SolidColorBrush x:Key="Line" Color="#D5E4E0"/>
+        <SolidColorBrush x:Key="Stroke" Color="#BFD8D2"/>
+        <SolidColorBrush x:Key="Pale" Color="#EAF3F0"/>
+        <Style TargetType="Window">
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="Background" Value="#F3F6F5"/>
+            <Setter Property="UseLayoutRounding" Value="True"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Stroke}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" CornerRadius="7" BorderThickness="{TemplateBinding BorderThickness}"
+                                BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                                <Setter TargetName="Surface" Property="Background" Value="{StaticResource Pale}"/>
+                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="#C5E7E1"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Surface" Property="Opacity" Value=".55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Button" x:Key="Primary" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource Accent}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="TextBox" x:Key="Field">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Stroke}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,1"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Box" CornerRadius="6" Background="White"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Border" x:Key="Card">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="18,16"/>
+        </Style>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{StaticResource Pale}"/>
+            <Setter Property="Foreground" Value="#2C5550"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="CellEdit" TargetType="TextBox">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+        </Style>
+        <Style TargetType="CheckBox" x:Key="ModelToggle">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="Box" Width="14" Height="14" CornerRadius="3"
+                                    BorderBrush="{TemplateBinding Foreground}" BorderThickness="1">
+                                <Path x:Name="Tick" Data="M 2,6 L 5,9 10,3" Stroke="White" StrokeThickness="1.5" Visibility="Hidden"/>
+                            </Border>
+                            <ContentPresenter Margin="7,0,0,0"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <ContextMenu x:Key="ImportMenu" x:Shared="False">
+            <MenuItem Header="Из буфера обмена" InputGestureText="Ctrl+V" Click="PasteAll"/>
+            <MenuItem Header="Книга Excel (.xlsx)…" Click="OpenExcel"/>
+            <MenuItem Header="Google Таблицы…" Click="OpenGoogle"/>
+        </ContextMenu>
+    </Window.Resources>
+    <Grid Margin="16,16,16,8">
+        <Grid.RowDefinitions>
+            <RowDefinition/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="356"/>
+            <ColumnDefinition Width="16"/>
+            <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Card}" Padding="19,16,19,10">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="ЛАБОРАТОРНАЯ РАБОТА  07" FontSize="12" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
+                    <TextBlock Text="Метод наименьших квадратов" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,11"/>
+                    <DockPanel Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" x:Name="ExampleButton" Content="Пример" Click="ShowExample"
+                                Foreground="{StaticResource Accent}" Background="Transparent" BorderBrush="Transparent" Padding="4,3" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="CountLabel" FontSize="15" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                    </DockPanel>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom">
+                    <Grid Height="36" Margin="0,10,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Button Content="Генерация точек" Click="Generate"/>
+                        <Button Grid.Column="2" Content="Импорт данных  ▾" Click="OpenMenu" ContextMenu="{StaticResource ImportMenu}"/>
+                    </Grid>
+                    <DockPanel>
+                        <TextBox x:Name="Digits" DockPanel.Dock="Right" Width="75" Text="3" Style="{StaticResource Field}"
+                                 TextAlignment="Center" TextChanged="DigitsChanged"/>
+                        <TextBlock VerticalAlignment="Center" Foreground="#33545F" Text="Знаков после запятой (0–15)"/>
+                    </DockPanel>
+                    <DockPanel Height="38" Margin="0,14,0,7">
+                        <Button DockPanel.Dock="Right" x:Name="ClearButton" Width="115" Margin="10,0,0,0" Content="Очистить" Click="Clear"/>
+                        <Button x:Name="RunButton" Style="{StaticResource Primary}" Content="Рассчитать" Click="Calculate" ToolTip="Ctrl+Enter"/>
+                    </DockPanel>
+                    <Menu HorizontalAlignment="Center" Background="Transparent" FontSize="14">
+                        <MenuItem Header="Файл">
+                            <MenuItem Header="Вставить таблицу" Click="PasteAll"/>
+                            <MenuItem Header="Открыть книгу Excel…" Click="OpenExcel"/>
+                            <MenuItem Header="Загрузить из Google Таблиц…" Click="OpenGoogle"/>
+                            <Separator/>
+                            <MenuItem Header="Добавить строку" Click="AppendRow" InputGestureText="Insert"/>
+                            <MenuItem Header="Удалить строки" Click="RemoveRows" InputGestureText="Delete"/>
+                            <Separator/>
+                            <MenuItem Header="Выход" Click="Exit"/>
+                        </MenuItem>
+                        <MenuItem Header="Справка" Click="Help"/>
+                    </Menu>
+                </StackPanel>
+                <Border CornerRadius="4" BorderThickness="1" BorderBrush="{StaticResource Stroke}" Padding="1">
+                    <DataGrid x:Name="Input" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                              CanUserReorderColumns="False" CanUserResizeRows="False" CanUserSortColumns="False" RowHeight="30"
+                              ColumnHeaderHeight="31" HeadersVisibility="Column" Background="White" BorderThickness="0" Foreground="{StaticResource Ink}"
+                              HorizontalGridLinesBrush="#DFEBE8" VerticalGridLinesBrush="#DFEBE8"
+                              SelectionMode="Extended" SelectionUnit="FullRow" PreviewMouseRightButtonDown="SelectRow"
+                              PreviewKeyDown="TableKeyPressed"
+                              ToolTipService.ShowDuration="3200" ToolTip="Дважды щёлкните для ввода. Insert — добавить, Delete — удалить, Ctrl+V — вставить.">
+                        <DataGrid.Resources>
+                            <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#D5EFEB"/>
+                            <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#142F38"/>
+                        </DataGrid.Resources>
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Добавить строку" InputGestureText="Insert" Click="AppendRow"/>
+                                <MenuItem Header="Удалить выделенные строки" InputGestureText="Delete" Click="RemoveRows"/>
+                                <MenuItem Header="Вставить с выбранной строки" InputGestureText="Ctrl+V" Click="PasteHere"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="№" IsReadOnly="True" Width="48" Binding="{Binding Index, Mode=OneWay}" ElementStyle="{StaticResource CellText}" Foreground="#476570"/>
+                            <DataGridTextColumn Header="X" Width="*" Binding="{Binding X, UpdateSourceTrigger=PropertyChanged}"
+                                                ElementStyle="{StaticResource CellText}" EditingElementStyle="{StaticResource CellEdit}"/>
+                            <DataGridTextColumn Header="Y" Width="*" Binding="{Binding Y, UpdateSourceTrigger=PropertyChanged}"
+                                                ElementStyle="{StaticResource CellText}" EditingElementStyle="{StaticResource CellEdit}"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+            </DockPanel>
+        </Border>
+        <Border Grid.Column="2" Style="{StaticResource Card}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="32"/>
+                    <RowDefinition/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Сброс масштаба" Click="ResetZoom"/>
+                    <TextBlock Text="Аппроксимация" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Ellipse Fill="{StaticResource Ink}" Width="8" Height="8" Margin="18,0,6,0"/>
+                    <TextBlock Text="Исходные точки" VerticalAlignment="Center"/>
+                </DockPanel>
+                <local:CurvePlot x:Name="Chart" Grid.Row="1" Margin="0,11,0,11" ClipToBounds="True"/>
+                <Border Grid.Row="2" Background="{StaticResource Pale}" CornerRadius="6,6,0,0" Height="33">
+                    <DockPanel Margin="10,0" TextElement.Foreground="#2C5550" TextElement.FontWeight="SemiBold">
+                        <TextBlock Text="Модель" Width="169" VerticalAlignment="Center"/>
+                        <TextBlock DockPanel.Dock="Right" Text="Ошибка S" VerticalAlignment="Center" ToolTip="Сумма квадратов отклонений"/>
+                        <TextBlock Text="Уравнение" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Border>
+                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" MaxHeight="215">
+                    <StackPanel x:Name="Summary" MinHeight="157"/>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+        <TextBlock x:Name="Status" Grid.Row="1" Grid.ColumnSpan="3" Margin="3,7,0,0" Foreground="#486470"
+                   FontSize="13" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="40"/>
+    </Grid>
+</Window>
